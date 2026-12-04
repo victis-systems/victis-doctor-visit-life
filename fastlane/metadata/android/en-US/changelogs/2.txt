@@ -1,0 +1,9 @@
+1.1.0
+- A welcome screen on first open, with a text size choice.
+- Help on every screen: tap "? Help" at the top.
+- Large and extra large text, and a light look, under More.
+- The Visit tab now walks you through three steps and checks the page is ready.
+- See when your next visit is from the Log, and filter the log by type.
+- Undo after deleting an entry or logging a medicine by mistake.
+- Bigger text on the page when you show it at the visit.
+- Better support for screen readers and keyboards.

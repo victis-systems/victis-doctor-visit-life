@@ -15,6 +15,7 @@ test.beforeEach(async ({ page, context, baseURL }) => {
   page.on("pageerror", (err) => page.errors.push(err.message));
   page.on("dialog", (d) => d.accept());
   await page.goto("/index.html");
+  if (!test.info().title.startsWith("welcome")) await page.getByRole("button", { name: "Start my log" }).click();
 });
 
 test.afterEach(async ({ page }) => {
@@ -98,4 +99,64 @@ test("a backup downloads without the AI key", async ({ page }) => {
   await page.locator('nav [data-tab="more"]').click();
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save a backup" }).click()]);
   expect(dl.suggestedFilename()).toMatch(/^doctor-visit-life-backup-\d{4}-\d{2}-\d{2}\.json$/);
+});
+
+test("welcome screen sets the text size and leads into the log", async ({ page }) => {
+  await expect(page.getByRole("heading", { name: "Welcome to Doctor Visit Life" })).toBeVisible();
+  await expect(page.locator("nav")).toBeHidden();
+  await page.getByRole("button", { name: "Large text", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-size", "large");
+  await page.getByRole("button", { name: "Start my log" }).click();
+  await expect(page.getByText("Your log is empty.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Your log is empty.")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-size", "large");
+});
+
+test("a deleted entry comes back with Undo", async ({ page }) => {
+  await page.getByRole("button", { name: /Note/ }).first().click();
+  await page.locator("#s-text").fill("Slept badly");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.locator(".entry", { hasText: "Slept badly" }).click();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect(page.locator(".entry", { hasText: "Slept badly" })).toHaveCount(0);
+  await page.locator("#toast").getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator(".entry", { hasText: "Slept badly" })).toBeVisible();
+});
+
+test("help opens from each tab and the look can change", async ({ page }) => {
+  for (const tab of ["log", "visit", "ice", "more"]) {
+    await page.locator(`nav [data-tab="${tab}"]`).click();
+    await page.locator(".help-link").click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page.locator("details.help[open]")).toHaveCount(1);
+    await page.getByRole("button", { name: "Close", exact: true }).first().click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  await page.getByRole("button", { name: "Light", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(bg).toBe("rgb(246, 248, 251)");
+});
+
+test("every button and field has a name a screen reader can read", async ({ page }) => {
+  await page.getByRole("button", { name: /Symptom/ }).first().click();
+  await page.locator("#s-name").fill("Cough");
+  await page.getByRole("button", { name: "Save" }).click();
+  for (const tab of ["log", "visit", "ice", "more"]) {
+    await page.locator(`nav [data-tab="${tab}"]`).click();
+    const unnamed = await page.evaluate(() => {
+      const bad = [];
+      document.querySelectorAll("button, input, textarea, select, a").forEach((el) => {
+        if (el.offsetParent === null && el.type !== "file") return;
+        if (el.type === "file") return;
+        const name = (el.getAttribute("aria-label") || el.textContent || "").trim() ||
+          (el.id && document.querySelector('label[for="' + el.id + '"]') ? "label" : "") ||
+          (el.closest("label") ? "label" : "") || el.getAttribute("placeholder") || el.getAttribute("aria-labelledby") || "";
+        if (!name) bad.push(el.outerHTML.slice(0, 120));
+      });
+      return bad;
+    });
+    expect(unnamed, tab).toEqual([]);
+  }
 });

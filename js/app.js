@@ -10,11 +10,30 @@
   "use strict";
   var VC = window.VictisCare, U = VC.util, L = VC.log, S = VC.summary, I = VC.ice;
   var APP = "Doctor Visit Life";
-  var VERSION = "1.0.0";
+  var VERSION = "1.1.0";
   var store = VC.store.createStore("victis-doctor-visit-life");
   var brain = VC.brain.create({ get settings() { return store.data.settings; } }, save);
 
-  var ui = { tab: "log", sheet: null, show: false, flash: null, busy: {}, logDays: 14, lockPreview: null };
+  var ui = { tab: "log", sheet: null, show: false, flash: null, busy: {}, logDays: 14, lockPreview: null, logFilter: "all", showZoom: 1 };
+
+  // ---- Look: light or dark, and text size ---------------------------------------------------------------------
+  var THEMES = [{ id: "auto", label: "Follow my phone" }, { id: "dark", label: "Dark" }, { id: "light", label: "Light" }];
+  var SIZES = [{ id: "normal", label: "Normal", aria: "Normal text" }, { id: "large", label: "Large", aria: "Large text" }, { id: "xl", label: "Extra large", aria: "Extra large text" }];
+  function applyLook() {
+    var s = store.data.settings, root = document.documentElement;
+    var theme = s.theme || "dark", size = s.textSize || "normal";
+    root.setAttribute("data-theme", theme);
+    root.setAttribute("data-size", size);
+    var light = theme === "light" || (theme === "auto" && window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", light ? "#f6f8fb" : "#0A0A0F");
+  }
+  function choiceChips(name, list, current) {
+    return '<div class="chips" role="group" aria-label="' + e(name) + '">' + list.map(function (c) {
+      var on = c.id === current;
+      return '<button class="chip' + (on ? " on" : "") + '" data-look="' + e(name) + ":" + c.id + '" aria-pressed="' + on + '"' + (c.aria ? ' aria-label="' + e(c.aria) + '"' : "") + ">" + e(c.label) + "</button>";
+    }).join("") + "</div>";
+  }
 
   function data() { return store.data; }
   function me() { return data().activePerson || "me"; }
@@ -24,14 +43,17 @@
   var e = U.esc;
 
   // ---- Small helpers ----------------------------------------------------------------------------------------
-  var toastTimer = null;
-  function toast(text) {
+  var toastTimer = null, toastUndo = null;
+  /** A short note at the bottom. With undo, it stays a little longer and has an Undo button. */
+  function toast(text, undo) {
     var t = document.getElementById("toast");
-    t.textContent = text;
+    t.innerHTML = "<span>" + e(text) + "</span>" + (undo ? '<button type="button" data-act="undo">Undo</button>' : "");
+    toastUndo = undo || null;
     t.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.hidden = true; }, 3200);
+    toastTimer = setTimeout(function () { t.hidden = true; toastUndo = null; }, undo ? 7000 : 3200);
   }
+  function hideToast() { var t = document.getElementById("toast"); t.hidden = true; toastUndo = null; clearTimeout(toastTimer); }
   function native(plugin, method, args) {
     var cap = window.Capacitor;
     if (!cap || typeof cap.nativePromise !== "function" || !(cap.isNativePlatform && cap.isNativePlatform())) return null;
@@ -102,14 +124,24 @@
   }
 
   // ---- Render -----------------------------------------------------------------------------------------------
+  var TAB_NAMES = { log: "Log", visit: "Visit", ice: "ICE card", more: "More" };
+  function welcomed() { return !!data().settings.welcomed; }
   function render() {
     var app = document.getElementById("app");
-    if (ui.show) {
+    var hadSheet = !document.getElementById("sheet").hidden;
+    applyLook();
+    if (!welcomed()) {
+      app.innerHTML = viewWelcome();
+      document.getElementById("nav").hidden = true;
+      document.title = "Welcome · " + APP;
+    } else if (ui.show) {
       app.innerHTML = viewShow();
       document.getElementById("nav").hidden = true;
+      document.title = "Show at the visit · " + APP;
     } else {
       document.getElementById("nav").hidden = false;
       app.innerHTML = ui.tab === "visit" ? viewVisit() : ui.tab === "ice" ? viewIce() : ui.tab === "more" ? viewMore() : viewLog();
+      document.title = TAB_NAMES[ui.tab] + " · " + APP;
     }
     document.querySelectorAll("#nav button").forEach(function (b) {
       var on = b.getAttribute("data-tab") === ui.tab;
@@ -118,13 +150,56 @@
     });
     var sh = document.getElementById("sheet");
     if (ui.sheet) {
-      sh.innerHTML = '<div class="sheet-back" data-act="close-sheet"><div class="sheet" role="dialog" aria-modal="true" aria-label="' + e(sheetTitle()) + '">' + viewSheet() + "</div></div>";
+      sh.innerHTML = '<div class="sheet-back" data-act="close-sheet"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">' + viewSheet() + "</div></div>";
       sh.hidden = false;
+      // A screen reader starts at the sheet's title when it opens.
+      if (!hadSheet) { var st = document.getElementById("sheet-title"); if (st) st.focus(); }
     } else {
       sh.innerHTML = "";
       sh.hidden = true;
     }
     if (ui.tab === "ice" && !ui.show) drawLockPreview();
+  }
+
+  // ---- Welcome (first open, or again from More) ---------------------------------------------------------------
+  function viewWelcome() {
+    var s = data().settings;
+    var h = '<div class="welcome"><h1 class="hello" tabindex="-1" id="welcome-title">Welcome to Doctor Visit Life</h1>' +
+      '<p class="soft">Walk into your next appointment knowing what to say.</p>' +
+      "<ol>" +
+      '<li><span class="i" aria-hidden="true">📋</span><span><b>Log it when it happens</b>Symptoms, mood, medicines and questions, a few seconds each.</span></li>' +
+      '<li><span class="i" aria-hidden="true">🩺</span><span><b>One page for the visit</b>Show it on your phone or print it. Your questions are right there, so none get forgotten.</span></li>' +
+      '<li><span class="i" aria-hidden="true">🆘</span><span><b>An ICE card</b>Allergies, medicines and who to call, on your lock screen if you want.</span></li>' +
+      "</ol>" +
+      '<p class="small soft">Everything stays on this phone. No account, no ads, no tracking, and it works without the internet.</p>' +
+      "<h2>Text size</h2>" + choiceChips("Text size", SIZES, s.textSize || "normal") +
+      '<p class="faint">You can change this, and light or dark, any time under More.</p>' +
+      '<div class="row stack" style="margin-top:18px"><button class="btn primary big" data-welcome="log">Start my log</button>' +
+      '<button class="btn big" data-welcome="ice">Fill in my ICE card first</button></div>' +
+      "</div>";
+    return h;
+  }
+
+  // ---- Help -----------------------------------------------------------------------------------------------------
+  var HELP = [
+    { id: "log", q: "How do I log something?", a: "<ol><li>On the Log tab, tap Symptom, Mood, Medicine, Question or Note.</li><li>Fill in what you can. Only the name of a symptom or medicine is needed.</li><li>Tap Save. It's on the list with the time.</li></ol><p>Tap any entry on the list to change it or delete it. If you delete one by mistake, tap Undo at the bottom of the screen.</p>" },
+    { id: "meds", q: "How do one-tap medicines work?", a: "<p>When you log a medicine, tick \"I take this regularly\". Next time you tap Medicine it's a button: Took it, or Missed. You can also add them under More, then My medicines.</p>" },
+    { id: "visit", q: "How do I get ready for a visit?", a: "<ol><li>Open the Visit tab and fill in the date, who you're seeing and why you're going.</li><li>Pick what the summary covers, like the last 30 days or since your last visit.</li><li>Check the page in the preview. Add any questions you still have.</li><li>At the visit, tap Show at the visit, or print it beforehand.</li></ol>" },
+    { id: "show", q: "What does Show at the visit do?", a: "<p>It fills the screen with your one-page summary and your questions at the top. Turn the phone toward your doctor, or read from it. Tap a question once you've asked it. The A+ button makes the page bigger.</p>" },
+    { id: "after", q: "What do I do after the visit?", a: "<p>On the Visit tab, tap The visit is done. Tick the questions you asked and write down what the doctor said. Your next summary starts from the day after, and unasked questions carry over.</p>" },
+    { id: "ice", q: "What is the ICE card?", a: "<p>ICE means In Case of Emergency. It holds what someone helping you should know, like allergies and medicines, and who to call. You pick which lines may show on the lock screen picture, because anyone holding your phone can read the lock screen.</p>" },
+    { id: "lock", q: "How do I put the ICE card on my lock screen?", a: "<p>Fill in the card, then on the ICE card tab tap Set as my lock screen. It changes only the lock screen. To undo it, pick another lock screen picture in your phone's settings. On a computer, save the picture instead.</p>" },
+    { id: "ai", q: "What is the AI write-up, and what does it send?", a: "<p>It's optional and the only paid part. It turns your log into a short summary in your own words and suggests questions. It doesn't diagnose or suggest treatment. Before anything is sent, you see exactly what goes: the summary of your log for the period, and your reason for the visit if you typed one. Your name, birth date, contacts, doctor and ICE card are never sent.</p>" },
+    { id: "backup", q: "How do I keep my log safe, or move it to a new phone?", a: "<p>Under More, tap Save a backup now and then, and keep the file somewhere safe. On a new phone, install the app and tap Restore from a backup. The backup holds health notes, so treat it like a medical record.</p>" },
+    { id: "text", q: "Can I make the text bigger?", a: "<p>Yes. Under More, then Look, pick Large or Extra large. You can also pick light or dark there.</p>" },
+  ];
+  function helpList(open) {
+    return HELP.map(function (x) {
+      return '<details class="help" data-helpid="' + x.id + '"' + (x.id === open ? " open" : "") + "><summary>" + e(x.q) + "</summary>" + x.a + "</details>";
+    }).join("");
+  }
+  function head(title, topic) {
+    return '<div class="head"><h1 tabindex="-1" id="tab-title">' + e(title) + '</h1><button class="help-link" data-help="' + topic + '" aria-label="Help with ' + e(title) + '">? Help</button></div>';
   }
 
   // ---- Log tab ----------------------------------------------------------------------------------------------
@@ -135,23 +210,59 @@
     { kind: "question", label: "Question", icon: "❓" },
     { kind: "note", label: "Note", icon: "📝" },
   ];
+  var FILTERS = [{ id: "all", label: "All" }, { id: "symptom", label: "Symptoms" }, { id: "mood", label: "Mood" }, { id: "med", label: "Medicines" }, { id: "question", label: "Questions" }, { id: "note", label: "Notes" }];
+  /** "in 3 days", "tomorrow", "today", or "" once it's past. */
+  function whenFromNow(dayKey) {
+    var today = U.dayKey(new Date());
+    if (!dayKey || dayKey < today) return "";
+    var n = Math.round((U.startOfDay(dayKey) - U.startOfDay(today)) / 86400000);
+    return n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days";
+  }
+  function openQuestions() {
+    return data().entries.filter(function (x) { return x.personId === me() && x.kind === "question" && x.status !== "asked"; });
+  }
   function viewLog() {
-    var d = data(), h = "<h1>Log</h1>";
+    var d = data(), h = head("Log", "log");
+    var mine = d.entries.filter(function (x) { return x.personId === me(); });
     h += '<p class="soft small">Write it down when it happens, so you don\'t have to remember it at the visit.</p>';
+
+    // The next visit, when one has a date coming up.
+    var v = currentVisit(), soon = whenFromNow(v.date), oq = openQuestions().length;
+    if (soon) {
+      h += '<button class="banner" data-tab="visit"><b>Visit ' + e(soon) + (v.doctor ? " with " + e(v.doctor) : "") + "</b>" +
+        '<span class="soft small">' + (oq ? U.plural(oq, "question") + " ready. " : "No questions yet. ") + "Tap to get the page ready.</span></button>";
+    }
+
     h += '<div class="add-grid">' + ADD.map(function (a) {
       return '<button class="add" data-add="' + a.kind + '"><span class="i" aria-hidden="true">' + a.icon + "</span>" + a.label + "</button>";
     }).join("") + "</div>";
+
+    if (!mine.length) {
+      h += '<div class="card"><p style="margin-top:0"><b>Your log is empty.</b> A few ideas to start:</p><ul class="tips soft small">' +
+        "<li>Had a headache today? Tap <b>Symptom</b>, pick how bad, and Save.</li>" +
+        "<li>Take a pill every day? Tap <b>Medicine</b> and tick \"I take this regularly\" for a one-tap button.</li>" +
+        "<li>Something you want to ask your doctor? Tap <b>Question</b> so it's on the page at the visit.</li>" +
+        '</ul><button class="link" data-help="log">More help</button></div>';
+      return h;
+    }
+
     var from = U.dayKey(U.addDays(new Date(), -ui.logDays + 1));
-    var list = d.entries.filter(function (x) { return x.personId === me() && U.dayKey(x.at) >= from; });
+    var f = ui.logFilter;
+    h += '<div class="filters" role="group" aria-label="Show">' + FILTERS.map(function (x) {
+      var on = x.id === f;
+      return '<button class="chip' + (on ? " on" : "") + '" data-filter="' + x.id + '" aria-pressed="' + on + '">' + e(x.label) + "</button>";
+    }).join("") + "</div>";
+    var list = mine.filter(function (x) { return U.dayKey(x.at) >= from && (f === "all" || x.kind === f); });
     var groups = L.byDay(list);
     if (!groups.length) {
-      h += '<div class="card"><p class="soft" style="margin:0">Nothing logged in the last ' + ui.logDays + ' days. Tap a button above to start. Each entry takes a few seconds.</p></div>';
+      var what = f === "all" ? "Nothing" : "No " + FILTERS.filter(function (x) { return x.id === f; })[0].label.toLowerCase();
+      h += '<div class="card"><p class="soft" style="margin:0">' + e(what) + " logged in the last " + ui.logDays + " days.</p></div>";
     }
     groups.forEach(function (g) {
       h += '<h3 class="day">' + e(U.fmtDay(g.day)) + "</h3>";
       g.entries.forEach(function (x) { h += entryRow(x); });
     });
-    var older = d.entries.some(function (x) { return x.personId === me() && U.dayKey(x.at) < from; });
+    var older = mine.some(function (x) { return U.dayKey(x.at) < from && (f === "all" || x.kind === f); });
     if (older) h += '<button class="btn ghost" data-act="older">Show older entries</button>';
     return h;
   }
@@ -164,14 +275,16 @@
   }
   function entryRow(x) {
     var t = entryText(x);
-    return '<button class="entry k-' + x.kind + '" data-edit="' + e(x.id) + '"><span class="d">' + e(U.fmtTime(x.at)) + '</span><span class="t">' + e(t.t) + "</span>" +
+    return '<button class="entry k-' + x.kind + '" data-edit="' + e(x.id) + '" aria-label="' + e(U.fmtTime(x.at) + ", " + t.t + (t.s ? ". " + t.s : "") + ". Tap to change.") + '"><span class="d">' + e(U.fmtTime(x.at)) + '</span><span class="t">' + e(t.t) + "</span>" +
       (t.s ? '<span class="x">' + e(t.s) + "</span>" : "") + "</button>";
   }
 
   // ---- Visit tab --------------------------------------------------------------------------------------------
   var RANGES = [{ id: "since", label: "Since my last visit" }, { id: "14", label: "2 weeks" }, { id: "30", label: "30 days" }, { id: "90", label: "90 days" }, { id: "custom", label: "From a date" }];
   function viewVisit() {
-    var v = currentVisit(), last = lastDoneVisit(), b = buildSummary(v), h = "<h1>Your next visit</h1>";
+    var v = currentVisit(), last = lastDoneVisit(), b = buildSummary(v), h = head("Your next visit", "visit");
+    var qn = b.sum.questions.length, soon = whenFromNow(v.date);
+    h += '<h2><span class="step" aria-hidden="true">1</span>About the visit</h2>';
     h += '<div class="card">' +
       '<label for="v-date" style="margin-top:0">Visit date</label><input type="date" id="v-date" data-visit="date" value="' + e(v.date) + '" />' +
       '<label for="v-doctor">Who you\'re seeing</label><input type="text" id="v-doctor" data-visit="doctor" maxlength="120" value="' + e(v.doctor) + '" placeholder="For example, Dr. Lee, or the skin clinic" />' +
@@ -182,11 +295,29 @@
       }).join("") + "</div>" +
       (v.range === "custom" ? '<label for="v-from">From</label><input type="date" id="v-from" data-visit="from" value="' + e(v.from) + '" />' : "") +
       '<p class="faint">' + e(U.fmtRange(b.from, b.to, b.now)) + ": " + U.plural(b.sum.days, "day") + " logged, " + U.plural(b.sum.entries, "entry", "entries") + ".</p>" +
+      '<p class="faint saved-note">Saved as you type.</p>' +
       "</div>";
 
+    // A quick check that the page is ready.
+    h += '<h2><span class="step" aria-hidden="true">2</span>Check it\'s ready</h2><div class="card"><ul class="checklist">' +
+      checkItem(!!v.date, v.date ? "Visit " + (soon || "on " + U.fmtDay(v.date)) : "No visit date yet (optional)") +
+      checkItem(b.sum.entries > 0, b.sum.entries ? U.plural(b.sum.entries, "entry", "entries") + " on the page" : "Nothing logged in this period yet") +
+      checkItem(qn > 0, qn ? U.plural(qn, "question") + " to ask" : "No questions yet") +
+      checkItem(!I.isEmpty(I.get(data(), me())), I.isEmpty(I.get(data(), me())) ? "Allergies and medicines aren't filled in (ICE card)" : "Allergies and medicines from your ICE card") +
+      "</ul>" +
+      '<div class="row"><button class="btn" data-add="question">Add a question</button>' +
+      (b.sum.entries ? "" : '<button class="btn ghost" data-tab="log">Go to the log</button>') +
+      (I.isEmpty(I.get(data(), me())) ? '<button class="btn ghost" data-tab="ice">Fill in the ICE card</button>' : "") +
+      "</div></div>";
+
+    h += '<h2><span class="step" aria-hidden="true">3</span>Show it or print it</h2>';
     h += '<div class="row stack"><button class="btn primary big" data-act="show">Show at the visit</button>' +
       '<button class="btn big" data-act="print">' + (isAndroid() ? "Print or save as PDF" : "Print") + "</button></div>";
     h += '<div class="row"><button class="btn ghost" data-act="copy-text">Copy as text</button><button class="btn ghost" data-act="save-page">Save the page as a file</button></div>';
+
+    h += "<h2>Preview</h2>";
+    h += '<div class="paper">' + S.html(b, summaryExtra(v)) + "</div>";
+    h += '<label class="switch"><input type="checkbox" data-visitbox="showName"' + (v.showName ? " checked" : "") + " /> Put my name and birth date on the page (from the ICE card)</label>";
 
     // The optional AI block.
     h += '<h2>Write it up with AI <span class="tag">AI blocks</span></h2><div class="card">';
@@ -202,35 +333,38 @@
     }
     h += flashHtml("ai") + "</div>";
 
-    h += "<h2>Preview</h2>";
-    h += '<div class="paper">' + S.html(b, summaryExtra(v)) + "</div>";
-    h += '<label class="switch"><input type="checkbox" data-visitbox="showName"' + (v.showName ? " checked" : "") + " /> Put my name and birth date on the page (from the ICE card)</label>";
-
     h += '<div class="card"><p style="margin-top:0"><b>After the visit</b></p><p class="small">Tick the questions you asked and note the answers. The next summary starts from the day after.</p>' +
       '<button class="btn" data-act="visit-done">The visit is done</button></div>';
     if (last) h += '<p class="faint">Last visit marked done on ' + e(U.fmtDay(last.doneOn)) + (last.doctor ? " with " + e(last.doctor) : "") + ".</p>";
     return h;
   }
 
+  function checkItem(ok, text) {
+    return "<li>" + (ok ? '<span class="ok" aria-label="Done">✓</span>' : '<span class="no" aria-label="Not yet">○</span>') + "<span>" + e(text) + "</span></li>";
+  }
+
   function viewShow() {
     var v = currentVisit(), b = buildSummary(v);
     var qs = b.sum.questions;
-    var h = '<div class="show-bar"><button class="btn primary" data-act="show-close">Done</button><span class="faint">Turn the screen toward your doctor, or read from it.</span></div>';
+    var h = '<div class="show-bar"><button class="btn primary" data-act="show-close">Done</button>' +
+      '<div class="zoom-btns"><button class="btn" data-zoom="-1" aria-label="Smaller page"' + (ui.showZoom <= 0.8 ? " disabled" : "") + '>A−</button><button class="btn" data-zoom="1" aria-label="Bigger page"' + (ui.showZoom >= 1.8 ? " disabled" : "") + ">A+</button></div></div>" +
+      '<p class="faint" style="margin:0 0 8px">Turn the screen toward your doctor, or read from it.</p>';
     if (qs.length) {
       h += '<div class="show-qs"><b>Your questions</b> <span class="faint">(tap one once you\'ve asked it)</span>' + qs.map(function (q) {
         return '<button class="q" data-asked="' + e(q.id) + '">☐ ' + e(q.text) + "</button>";
       }).join("") + "</div>";
     }
-    h += '<div class="paper show">' + S.html(b, summaryExtra(v)) + "</div>";
+    h += '<div class="paper show" style="zoom:' + ui.showZoom + '">' + S.html(b, summaryExtra(v)) + "</div>";
     return h;
   }
 
   // ---- ICE tab ----------------------------------------------------------------------------------------------
   function viewIce() {
-    var card = I.get(data(), me()), h = "<h1>ICE card</h1>";
+    var card = I.get(data(), me()), h = head("ICE card", "ice");
     h += '<p class="soft small">In Case of Emergency: what someone helping you should know, and who to call.</p>';
     h += I.html(card);
-    h += '<button class="btn" data-act="ice-edit">' + (I.isEmpty(card) ? "Fill in the card" : "Edit the card") + "</button>";
+    if (I.isEmpty(card)) h += '<p class="small soft">Fill in only what you want: allergies, medicines, conditions and who to call are the most useful. It also puts your allergies and medicines on the visit page.</p>';
+    h += '<button class="btn' + (I.isEmpty(card) ? " primary big" : "") + '" data-act="ice-edit">' + (I.isEmpty(card) ? "Fill in the card" : "Edit the card") + "</button>";
     if (!I.isEmpty(card)) {
       h += "<h2>On the lock screen</h2>";
       h += '<p class="notice">Anyone who picks up your phone can read the lock screen. Only the lines you tick in the card show there. You choose.</p>';
@@ -279,13 +413,19 @@
     { label: "Setting up emergency info on an Android phone", q: "set up emergency information android phone" },
   ];
   function viewMore() {
-    var s = data().settings, h = "<h1>More</h1>";
+    var s = data().settings, h = head("More", "backup");
     h += '<h2>My medicines</h2><div class="card"><p class="small" style="margin-top:0">Medicines you take regularly. They show as one-tap buttons when you log a medicine, and on the summary.</p>';
     var meds = L.medsFor(data(), me());
     h += meds.length ? '<ul class="plain">' + meds.map(function (m) {
       return '<li class="spread"><span>' + e(m.name) + (m.dose ? ' <span class="faint">' + e(m.dose) + "</span>" : "") + '</span><button class="link" data-stopmed="' + e(m.id) + '">Stopped taking it</button></li>';
     }).join("") + "</ul>" : '<p class="soft small">None yet.</p>';
     h += '<button class="btn" data-act="med-add">Add a medicine</button></div>';
+
+    h += '<h2>Look</h2><div class="card"><p class="small" style="margin-top:0">Text size</p>' + choiceChips("Text size", SIZES, s.textSize || "normal") +
+      '<p class="small">Light or dark</p>' + choiceChips("Light or dark", THEMES, s.theme || "dark") + "</div>";
+
+    h += '<h2>Help</h2><div class="card">' + helpList("") +
+      '<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="welcome-again">Show the welcome again</button></div></div>';
 
     h += '<h2>AI blocks</h2><div class="card">' +
       '<p class="small" style="margin-top:0">Everything in this app works without the internet. The one paid part is the AI write-up on the Visit tab, which uses AI blocks.</p>' +
@@ -296,7 +436,10 @@
       (s.aiKey ? '<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="balance">Check balance</button></div>' : "") +
       flashHtml("blocks") + "</div>";
 
+    var hasData = data().entries.length > 0;
     h += '<h2>Backup</h2><div class="card"><p class="small" style="margin-top:0">Your log, visits and ICE card live only on this phone. Save a backup now and then and keep it somewhere safe. The backup holds health notes, so treat it like a medical record.</p>' +
+      (hasData ? '<p class="small' + (!s.lastBackup || U.dayKey(U.addDays(new Date(), -30)) > U.dayKey(s.lastBackup) ? " notice" : " faint") + '">' +
+        (s.lastBackup ? "Last backup " + e(U.fmtDay(s.lastBackup)) + "." : "No backup saved yet.") + "</p>" : "") +
       '<div class="row"><button class="btn" data-act="export">Save a backup</button><button class="btn ghost" data-act="import">Restore from a backup</button></div>' +
       '<input type="file" id="f-import" accept="application/json,.json" style="display:none" />' + flashHtml("backup") + "</div>";
 
@@ -323,33 +466,38 @@
   // ---- Sheets -----------------------------------------------------------------------------------------------
   function sheetTitle() {
     var k = ui.sheet && ui.sheet.kind;
-    return { symptom: "Symptom", mood: "Mood", med: "Medicine", question: "Question", note: "Note", ice: "ICE card", "med-add": "Add a medicine", ai: "AI write-up", done: "The visit is done" }[k] || "";
+    return { symptom: "Symptom", mood: "Mood", med: "Medicine", question: "Question", note: "Note", ice: "ICE card", "med-add": "Add a medicine", ai: "AI write-up", done: "The visit is done", help: "Help" }[k] || "";
   }
   function whenField(at) {
     return '<label for="s-at">When</label><input type="datetime-local" id="s-at" value="' + e(U.localInput(at || new Date())) + '" />';
   }
   function sheetButtons(saveLabel) {
     var ed = ui.sheet.entry;
-    return '<div class="row" style="margin-top:16px"><button class="btn primary" data-act="sheet-save">' + e(saveLabel || "Save") + '</button><button class="btn ghost" data-act="close-sheet-btn">Cancel</button>' +
-      (ed ? '<button class="btn danger" data-act="sheet-delete">Delete</button>' : "") + "</div>" + flashHtml("sheet");
+    return flashHtml("sheet") + '<div class="row" style="margin-top:16px"><button class="btn primary" data-act="sheet-save">' + e(saveLabel || "Save") + '</button><button class="btn ghost" data-act="close-sheet-btn">Cancel</button>' +
+      (ed ? '<button class="btn danger" data-act="sheet-delete">Delete</button>' : "") + "</div>";
   }
+  var SEV_WORDS = ["None", "Mild", "Mild", "Mild", "Moderate", "Moderate", "Moderate", "Severe", "Severe", "Severe", "The worst I can imagine"];
+  var MOOD_FACES = ["", "😣", "😕", "😐", "🙂", "😄"];
   function viewSheet() {
-    var sh = ui.sheet, x = sh.entry || {}, h = "<h2 style=\"margin-top:0\">" + e(sheetTitle()) + "</h2>";
+    var sh = ui.sheet, x = sh.entry || {};
+    var h = '<div class="sheet-head"><h2 id="sheet-title" tabindex="-1">' + e(sheetTitle()) + '</h2><button class="x-btn" data-act="close-sheet-btn" aria-label="Close">✕</button></div>';
+    if (sh.kind === "help") return h + '<div style="margin-top:8px">' + helpList(sh.topic) + "</div>" +
+      '<div class="row" style="margin-top:12px"><button class="btn" data-act="close-sheet-btn">Close</button></div>';
     if (sh.kind === "symptom") {
       var known = L.knownSymptoms(data(), me()).slice(0, 10);
       h += '<label for="s-name">What is it?</label><input type="text" id="s-name" maxlength="80" value="' + e(x.name || "") + '" placeholder="For example, headache" />';
-      if (known.length) h += '<div class="chips">' + known.map(function (n) { return '<button class="chip" data-pickname="' + e(n) + '">' + e(n) + "</button>"; }).join("") + "</div>";
+      if (known.length) h += '<p class="faint" style="margin:6px 0 0">Or pick one you\'ve logged before:</p><div class="chips" role="group" aria-label="Symptoms you\'ve logged before">' + known.map(function (n) { var on = n === (sh.name != null ? sh.name : x.name); return '<button class="chip' + (on ? " on" : "") + '" data-pickname="' + e(n) + '" aria-pressed="' + on + '">' + e(n) + "</button>"; }).join("") + "</div>";
       var sev = x.severity == null ? (sh.severity == null ? 5 : sh.severity) : x.severity;
       if (sh.severity != null) sev = sh.severity;
       h += '<label>How bad, 0 to 10 <span class="faint">(0 is none, 10 is the worst you can imagine)</span></label><div class="sev" role="group" aria-label="How bad">';
       for (var i = 0; i <= 10; i++) h += '<button class="chip' + (i === sev ? " on" : "") + '" data-sev="' + i + '" aria-pressed="' + (i === sev) + '">' + i + "</button>";
-      h += "</div>" + whenField(x.at) + '<label for="s-note">Note <span class="faint">(optional: what you were doing, what helped)</span></label><textarea id="s-note" rows="3" maxlength="1000">' + e(x.note || "") + "</textarea>";
+      h += '</div><p class="sev-word" aria-live="polite">' + sev + " out of 10: " + e(SEV_WORDS[sev]) + "</p>" + whenField(x.at) + '<label for="s-note">Note <span class="faint">(optional: what you were doing, what helped)</span></label><textarea id="s-note" rows="3" maxlength="1000">' + e(x.note || "") + "</textarea>";
       return h + sheetButtons();
     }
     if (sh.kind === "mood") {
       var mood = sh.mood || x.mood || 3;
       h += '<div class="moods" role="group" aria-label="Mood">' + [1, 2, 3, 4, 5].map(function (m) {
-        return '<button class="chip mood' + (m === mood ? " on" : "") + '" data-mood="' + m + '" aria-pressed="' + (m === mood) + '">' + e(L.MOODS[m]) + "</button>";
+        return '<button class="chip mood' + (m === mood ? " on" : "") + '" data-mood="' + m + '" aria-pressed="' + (m === mood) + '" aria-label="' + e(L.MOODS[m]) + '"><span aria-hidden="true">' + MOOD_FACES[m] + " </span>" + e(L.MOODS[m]) + "</button>";
       }).join("") + "</div>" + whenField(x.at) +
         '<label for="s-note">Note <span class="faint">(optional)</span></label><textarea id="s-note" rows="3" maxlength="1000">' + e(x.note || "") + "</textarea>";
       return h + sheetButtons();
@@ -369,6 +517,7 @@
       return h + sheetButtons();
     }
     if (sh.kind === "question") {
+      if (!sh.entry) h += '<p class="small soft" style="margin-top:0">It goes on your visit page under My questions, and at the top when you show the page.</p>';
       h += '<label for="s-text">Your question for the doctor</label><textarea id="s-text" rows="4" maxlength="1000" placeholder="For example, could my new pills be why I\'m tired?">' + e(x.text || "") + "</textarea>";
       if (sh.entry) {
         h += '<label class="switch"><input type="checkbox" id="s-asked"' + (x.status === "asked" ? " checked" : "") + " /> I asked it</label>" +
@@ -479,10 +628,10 @@
   function logMed(medId, missed) {
     var m = data().meds.filter(function (y) { return y.id === medId; })[0];
     if (!m) return;
-    L.add(data(), { kind: "med", personId: me(), medId: m.id, name: m.name, dose: m.dose, missed: missed, at: new Date().toISOString() });
+    var added = L.add(data(), { kind: "med", personId: me(), medId: m.id, name: m.name, dose: m.dose, missed: missed, at: new Date().toISOString() });
     save();
     closeSheet();
-    toast((missed ? "Missed " : "Took ") + m.name);
+    toast((missed ? "Logged missed: " : "Logged: took ") + m.name, function () { L.remove(data(), added.id); });
   }
 
   function saveIce() {
@@ -581,6 +730,8 @@
 
   function exportBackup() {
     download("doctor-visit-life-backup-" + U.dayKey(new Date()) + ".json", "application/json", store.backupText(APP, false));
+    data().settings.lastBackup = new Date().toISOString();
+    save();
     setFlash("backup", "ok", "Backup saved. Your AI key isn't in it, so a shared copy can't spend your blocks.");
     render();
   }
@@ -601,11 +752,35 @@
 
   // ---- Events -----------------------------------------------------------------------------------------------
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest("[data-act],[data-add],[data-edit],[data-tab],[data-range],[data-sev],[data-mood],[data-pickname],[data-took],[data-missed],[data-stopmed],[data-asked]");
+    var t = ev.target.closest("[data-act],[data-add],[data-edit],[data-tab],[data-range],[data-sev],[data-mood],[data-pickname],[data-took],[data-missed],[data-stopmed],[data-asked],[data-welcome],[data-look],[data-help],[data-filter],[data-zoom]");
     if (!t) return;
     var act = t.getAttribute("data-act");
     if (act === "close-sheet") { if (ev.target === t) closeSheet(); return; }
-    if (t.hasAttribute("data-tab")) { ui.tab = t.getAttribute("data-tab"); ui.flash = null; render(); window.scrollTo(0, 0); return; }
+    if (act === "undo") { var u = toastUndo; hideToast(); if (u) { u(); save(); render(); toast("Undone"); } return; }
+    if (t.hasAttribute("data-welcome")) {
+      data().settings.welcomed = true;
+      save();
+      ui.tab = t.getAttribute("data-welcome") === "ice" ? "ice" : "log";
+      render();
+      window.scrollTo(0, 0);
+      if (ui.tab === "ice") openSheet({ kind: "ice" });
+      return;
+    }
+    if (t.hasAttribute("data-look")) {
+      var parts = t.getAttribute("data-look").split(":"), st = data().settings;
+      if (parts[0] === "Text size") st.textSize = parts[1]; else st.theme = parts[1];
+      save();
+      render();
+      return;
+    }
+    if (t.hasAttribute("data-help")) { openSheet({ kind: "help", topic: t.getAttribute("data-help") }); return; }
+    if (t.hasAttribute("data-filter")) { ui.logFilter = t.getAttribute("data-filter"); render(); return; }
+    if (t.hasAttribute("data-zoom")) { ui.showZoom = Math.max(0.8, Math.min(1.8, Math.round((ui.showZoom + 0.2 * +t.getAttribute("data-zoom")) * 10) / 10)); render(); return; }
+    if (t.hasAttribute("data-tab")) {
+      ui.tab = t.getAttribute("data-tab"); ui.flash = null; ui.sheet = null; render(); window.scrollTo(0, 0);
+      var tt = document.getElementById("tab-title"); if (tt) tt.focus({ preventScroll: true });
+      return;
+    }
     if (t.hasAttribute("data-add")) { openSheet({ kind: t.getAttribute("data-add") }); return; }
     if (t.hasAttribute("data-edit")) {
       var x = data().entries.filter(function (y) { return y.id === t.getAttribute("data-edit"); })[0];
@@ -615,22 +790,36 @@
     if (t.hasAttribute("data-range")) { var v = currentVisit(); v.range = t.getAttribute("data-range"); save(); render(); return; }
     if (t.hasAttribute("data-sev")) { keepSheetInputs(); ui.sheet.severity = +t.getAttribute("data-sev"); renderSheetKeep(); return; }
     if (t.hasAttribute("data-mood")) { keepSheetInputs(); ui.sheet.mood = +t.getAttribute("data-mood"); renderSheetKeep(); return; }
-    if (t.hasAttribute("data-pickname")) { document.getElementById("s-name").value = t.getAttribute("data-pickname"); return; }
+    if (t.hasAttribute("data-pickname")) {
+      document.getElementById("s-name").value = t.getAttribute("data-pickname");
+      document.querySelectorAll("[data-pickname]").forEach(function (c) { var on = c === t; c.classList.toggle("on", on); c.setAttribute("aria-pressed", on); });
+      return;
+    }
     if (t.hasAttribute("data-took")) { logMed(t.getAttribute("data-took"), false); return; }
     if (t.hasAttribute("data-missed")) { logMed(t.getAttribute("data-missed"), true); return; }
     if (t.hasAttribute("data-stopmed")) {
       var m = data().meds.filter(function (y) { return y.id === t.getAttribute("data-stopmed"); })[0];
-      if (m && confirm("Take " + m.name + " off your medicines? Past log entries stay.")) { m.active = false; save(); render(); }
+      if (m) { m.active = false; save(); render(); toast(m.name + " is off your medicines. Past entries stay.", function () { m.active = true; }); }
       return;
     }
-    if (t.hasAttribute("data-asked")) { L.update(data(), t.getAttribute("data-asked"), { status: "asked" }); save(); render(); return; }
+    if (t.hasAttribute("data-asked")) {
+      var qid = t.getAttribute("data-asked");
+      L.update(data(), qid, { status: "asked" }); save(); render();
+      toast("Marked as asked", function () { L.update(data(), qid, { status: "open" }); });
+      return;
+    }
 
     switch (act) {
       case "close-sheet-btn": closeSheet(); break;
       case "sheet-save": saveSheet(); break;
-      case "sheet-delete":
-        if (confirm("Delete this entry?")) { L.remove(data(), ui.sheet.entry.id); save(); closeSheet(); toast("Deleted"); }
+      case "sheet-delete": {
+        // No "are you sure": it can be undone for a few seconds instead.
+        var gone = ui.sheet.entry, at = data().entries.indexOf(gone);
+        L.remove(data(), gone.id); save(); closeSheet();
+        toast("Entry deleted", function () { data().entries.splice(Math.max(0, at), 0, gone); });
         break;
+      }
+      case "welcome-again": data().settings.welcomed = false; save(); render(); window.scrollTo(0, 0); break;
       case "older": ui.logDays += 30; render(); break;
       case "show": ui.show = true; render(); window.scrollTo(0, 0); break;
       case "show-close": ui.show = false; render(); break;
@@ -685,10 +874,10 @@
       case "import": document.getElementById("f-import").click(); break;
       case "wipe":
         if (confirm("Delete your whole log, your visits, your medicines and your ICE card from this phone? This can't be undone.") && confirm("Are you sure? Save a backup first if you might want it back.")) {
-          var key = data().settings.aiKey, bal = data().settings.balance;
+          var old = data().settings;
           store.wipe();
-          data().settings.aiKey = key;
-          data().settings.balance = bal;
+          // Keep the AI key (it holds paid credits) and how the app looks. Everything else is gone.
+          ["aiKey", "balance", "theme", "textSize", "welcomed"].forEach(function (k) { if (old[k] != null) data().settings[k] = old[k]; });
           save();
           ui.tab = "log";
           render();
@@ -739,12 +928,24 @@
 
   // Android back: close the top layer first.
   window.doctorVisitBack = function () {
+    if (!document.getElementById("toast").hidden) hideToast();
     if (ui.sheet) { closeSheet(); return true; }
     if (ui.show) { ui.show = false; render(); return true; }
     if (ui.tab !== "log") { ui.tab = "log"; render(); return true; }
     return false;
   };
   window.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && (ui.sheet || ui.show)) window.doctorVisitBack(); });
+
+  // The preview uses the same styles as the printed page, so what you see is what prints.
+  var pageStyle = document.createElement("style");
+  pageStyle.textContent = S.CSS;
+  document.head.appendChild(pageStyle);
+
+  // "Follow my phone" switches when the phone does.
+  if (window.matchMedia) {
+    var mq = window.matchMedia("(prefers-color-scheme: light)");
+    if (mq.addEventListener) mq.addEventListener("change", applyLook); else if (mq.addListener) mq.addListener(applyLook);
+  }
 
   render();
 })();

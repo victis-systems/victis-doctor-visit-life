@@ -11,6 +11,7 @@ WHAT YOU DO IN IT
 • After the visit, tick the questions you asked and note the answers.
 • Fill in an ICE (In Case of Emergency) card: allergies, conditions, medicines, who to call. Make a lock-screen picture from it, and choose exactly which lines show there.
 • Save a backup file and keep it somewhere safe.
+• Easy to read: large and extra large text, a light or dark look, help on every screen, and Undo when you tap the wrong thing. Works with screen readers.
 
 NO TRACKING
 
