@@ -28,12 +28,12 @@ test("logs a symptom, a mood, a medicine and a question", async ({ page }) => {
   await page.locator('[data-sev="7"]').click();
   await expect(page.locator("#s-name")).toHaveValue("Headache");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Headache · 7/10")).toBeVisible();
+  await expect(page.locator(".entry", { hasText: "Headache · 7/10" })).toBeVisible();
 
   await page.getByRole("button", { name: /Mood/ }).first().click();
   await page.getByRole("button", { name: "Low", exact: true }).click();
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Mood: Low")).toBeVisible();
+  await expect(page.locator(".entry", { hasText: "Mood: Low" })).toBeVisible();
 
   await page.getByRole("button", { name: /Medicine/ }).first().click();
   await page.locator("#s-name").fill("Ibuprofen");
@@ -41,15 +41,15 @@ test("logs a symptom, a mood, a medicine and a question", async ({ page }) => {
   await page.getByRole("button", { name: "Save" }).click();
   await page.getByRole("button", { name: /Medicine/ }).first().click();
   await page.getByRole("button", { name: "Took it" }).click();
-  await expect(page.getByText("Took Ibuprofen")).toHaveCount(2);
+  await expect(page.locator(".entry", { hasText: "Took Ibuprofen" })).toHaveCount(2);
 
   await page.getByRole("button", { name: /Question/ }).first().click();
   await page.locator("#s-text").fill("Is this normal?");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Question: Is this normal?")).toBeVisible();
+  await expect(page.locator(".entry", { hasText: "Question: Is this normal?" })).toBeVisible();
 
   await page.reload();
-  await expect(page.getByText("Headache · 7/10")).toBeVisible();
+  await expect(page.locator(".entry", { hasText: "Headache · 7/10" })).toBeVisible();
 });
 
 test("the visit summary shows, prints and is checked before anything is sent", async ({ page }) => {
@@ -59,6 +59,7 @@ test("the visit summary shows, prints and is checked before anything is sent", a
   await page.locator('nav [data-tab="visit"]').click();
   await page.locator("#v-reason").fill("My back hurts");
   await expect(page.locator(".paper")).toContainText("Back pain");
+  await expect(page.locator(".paper")).toContainText("My back hurts");
   await page.getByRole("button", { name: "See what gets sent" }).click();
   await expect(page.locator("pre.sent")).toContainText("Back pain");
   await expect(page.locator("pre.sent")).toContainText("My back hurts");

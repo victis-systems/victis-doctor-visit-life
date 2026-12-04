@@ -721,11 +721,18 @@
 
   document.addEventListener("input", function (ev) {
     var t = ev.target;
-    if (t.hasAttribute("data-visit")) { currentVisit()[t.getAttribute("data-visit")] = t.value.slice(0, +t.getAttribute("maxlength") || 300); save(); }
+    if (t.hasAttribute("data-visit")) {
+      currentVisit()[t.getAttribute("data-visit")] = t.value.slice(0, +t.getAttribute("maxlength") || 300);
+      save();
+      // Update the preview in place: a full redraw while typing would move the cursor or eat the next tap.
+      var paper = document.querySelector("#app .paper");
+      if (paper && t.type !== "date") paper.innerHTML = S.html(buildSummary(currentVisit()), summaryExtra(currentVisit()));
+    }
   });
   document.addEventListener("change", function (ev) {
     var t = ev.target;
-    if (t.hasAttribute("data-visit")) { render(); return; }
+    // Dates change what the summary covers, so redraw. Text fields already updated the preview as they were typed.
+    if (t.hasAttribute("data-visit") && t.type === "date") { render(); return; }
     if (t.hasAttribute("data-visitbox")) { currentVisit()[t.getAttribute("data-visitbox")] = t.checked; save(); render(); return; }
     if (t.id === "f-import" && t.files && t.files[0]) importBackup(t.files[0]);
   });
