@@ -1,0 +1,1 @@
+First release: log symptoms (0 to 10), mood, medicines taken or missed, questions and notes; a one-page visit summary to show, print, save as PDF or copy; tick off questions after the visit; an ICE card with a lock-screen picture where you choose each line; backups; and an optional AI write-up paid with AI blocks.

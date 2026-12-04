@@ -1,0 +1,19 @@
+{
+  "appId": "systems.victis.doctorvisitlife",
+  "appName": "Doctor Visit Life",
+  "webDir": "www",
+  "backgroundColor": "#0a0a0f",
+  "server": {
+    "androidScheme": "https",
+    "hostname": "localhost"
+  },
+  "android": {
+    "path": "android",
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK"
+    }
+  }
+}

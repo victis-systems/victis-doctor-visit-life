@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Doctor Visit Life themed (monochrome) icon: the clipboard with the cross and lines cut out. Matches scripts/make-icons.mjs. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillType="evenOdd"
+        android:pathData="M40.8,35.52 L67.2,35.52 A3.3,3.3 0 0,1 70.5,38.82 L70.5,73.14 A3.3,3.3 0 0,1 67.2,76.44 L40.8,76.44 A3.3,3.3 0 0,1 37.5,73.14 L37.5,38.82 A3.3,3.3 0 0,1 40.8,35.52 Z M51.69,45.09 L56.31,45.09 L56.31,49.71 L60.93,49.71 L60.93,54.33 L56.31,54.33 L56.31,58.95 L51.69,58.95 L51.69,54.33 L47.07,54.33 L47.07,49.71 L51.69,49.71 Z M46.34,64.3 L61.66,64.3 A0.92,0.92 0 0,1 62.58,65.22 L62.58,65.22 A0.92,0.92 0 0,1 61.66,66.14 L46.34,66.14 A0.92,0.92 0 0,1 45.42,65.22 L45.42,65.22 A0.92,0.92 0 0,1 46.34,64.3 Z M46.34,68.26 L57.7,68.26 A0.92,0.92 0 0,1 58.62,69.18 L58.62,69.18 A0.92,0.92 0 0,1 57.7,70.1 L46.34,70.1 A0.92,0.92 0 0,1 45.42,69.18 L45.42,69.18 A0.92,0.92 0 0,1 46.34,68.26 Z"
+        android:fillColor="#FFFFFFFF" />
+</vector>

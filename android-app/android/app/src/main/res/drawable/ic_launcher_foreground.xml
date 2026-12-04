@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Doctor Visit Life: a clipboard with a blue cross. Drawn to match scripts/make-icons.mjs. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M40.8,35.52 L67.2,35.52 A3.3,3.3 0 0,1 70.5,38.82 L70.5,73.14 A3.3,3.3 0 0,1 67.2,76.44 L40.8,76.44 A3.3,3.3 0 0,1 37.5,73.14 L37.5,38.82 A3.3,3.3 0 0,1 40.8,35.52 Z"
+        android:fillColor="#FFECF2FA" />
+    <path
+        android:pathData="M41.79,39.48 L66.21,39.48 A1.98,1.98 0 0,1 68.19,41.46 L68.19,73.14 A1.98,1.98 0 0,1 66.21,75.12 L41.79,75.12 A1.98,1.98 0 0,1 39.81,73.14 L39.81,41.46 A1.98,1.98 0 0,1 41.79,39.48 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M49.38,33.87 L58.62,33.87 A1.98,1.98 0 0,1 60.6,35.85 L60.6,37.83 A1.98,1.98 0 0,1 58.62,39.81 L49.38,39.81 A1.98,1.98 0 0,1 47.4,37.83 L47.4,35.85 A1.98,1.98 0 0,1 49.38,33.87 Z"
+        android:fillColor="#FF7896BE" />
+    <path
+        android:pathData="M52.48,45.09 L55.52,45.09 A0.79,0.79 0 0,1 56.31,45.88 L56.31,58.16 A0.79,0.79 0 0,1 55.52,58.95 L52.48,58.95 A0.79,0.79 0 0,1 51.69,58.16 L51.69,45.88 A0.79,0.79 0 0,1 52.48,45.09 Z"
+        android:fillColor="#FF2F6FC0" />
+    <path
+        android:pathData="M47.86,49.71 L60.14,49.71 A0.79,0.79 0 0,1 60.93,50.5 L60.93,53.54 A0.79,0.79 0 0,1 60.14,54.33 L47.86,54.33 A0.79,0.79 0 0,1 47.07,53.54 L47.07,50.5 A0.79,0.79 0 0,1 47.86,49.71 Z"
+        android:fillColor="#FF2F6FC0" />
+    <path
+        android:pathData="M46.34,64.3 L61.66,64.3 A0.92,0.92 0 0,1 62.58,65.22 L62.58,65.22 A0.92,0.92 0 0,1 61.66,66.14 L46.34,66.14 A0.92,0.92 0 0,1 45.42,65.22 L45.42,65.22 A0.92,0.92 0 0,1 46.34,64.3 Z"
+        android:fillColor="#FFAAB9CD" />
+    <path
+        android:pathData="M46.34,68.26 L57.7,68.26 A0.92,0.92 0 0,1 58.62,69.18 L58.62,69.18 A0.92,0.92 0 0,1 57.7,70.1 L46.34,70.1 A0.92,0.92 0 0,1 45.42,69.18 L45.42,69.18 A0.92,0.92 0 0,1 46.34,68.26 Z"
+        android:fillColor="#FFAAB9CD" />
+</vector>

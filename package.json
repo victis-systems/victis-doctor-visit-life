@@ -1,0 +1,12 @@
+{
+  "name": "victis-doctor-visit-life-tests",
+  "private": true,
+  "description": "Tests for Doctor Visit Life. Not part of the app; nothing here ships.",
+  "scripts": {
+    "test": "node --test tests/core.test.cjs",
+    "test:browser": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}

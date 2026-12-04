@@ -1,0 +1,39 @@
+Doctor Visit Life helps you get the most out of a doctor visit. Write things down when they happen, then show or print one page at the visit, so you don't have to remember everything in the exam room. There's no account and no tracking, and everything works without the internet.
+
+WHAT YOU DO IN IT
+
+• Log a symptom in a few taps: what it is and how bad, 0 to 10, with a note if you want.
+• Log your mood, and the medicines you took or missed. Your regular medicines are one tap.
+• Write down questions for the doctor as you think of them. They wait until you've asked them.
+• Pick what the summary covers: since your last visit, 2 weeks, 30 days, 90 days or from a date.
+• Get one page: each symptom with how many days, usual and worst, and whether it got better or worse; your mood; medicines taken and missed; your questions with tick boxes; your notes.
+• Show it on the screen at the visit, print it, save it as a PDF, or copy it as text for a patient portal.
+• After the visit, tick the questions you asked and note the answers.
+• Fill in an ICE (In Case of Emergency) card: allergies, conditions, medicines, who to call. Make a lock-screen picture from it, and choose exactly which lines show there.
+• Save a backup file and keep it somewhere safe.
+
+NO TRACKING
+
+There's no account, no ads and no analytics. Your log, your visits and your ICE card stay on your phone. Victis can't see them.
+
+WORKS WITHOUT INTERNET
+
+Logging, the summary, printing, the ICE card and backups never use the internet.
+
+NON-FREE NETWORK SERVICES
+
+One optional feature uses the internet: "Write it up with AI" on the Visit tab. It is paid with AI blocks; everything else is free and works without it.
+• What goes to the server, only after you tap Send: the plain summary of your log that the app shows you on that screen first (symptoms, mood, medicines taken or missed, your questions and notes, the dates covered) and your reason for the visit if you typed one. Your name, birth date, contacts, doctor and ICE card are never sent. The app also sends a random AI key so the server can count your AI blocks; it isn't tied to your name or email.
+• Where it goes: the Victis AI server (systems-api.victis.systems), which is not open source. It passes the text to the Anthropic API to write the reply; the Victis server doesn't keep the text.
+• What comes back: a short summary in your words and suggested questions for your doctor. It never diagnoses, names causes or suggests treatment.
+Victis built and tuned this server over a year and a half, which is why it isn't free to run.
+
+WHAT MAKES IT DIFFERENT
+
+Based on a search of F-Droid's public library on 12/4/2026, we found no other app that logs symptoms, mood, medicines and questions together and turns them into a one-page summary you can show or print at a doctor visit, and none that makes an ICE card into a lock-screen picture where you pick each line that shows. Doctor Visit Life does both, keeps everything on your phone, uses no Google services, and runs no background service.
+
+FREE
+
+Doctor Visit Life is free. The only paid part is the optional AI write-up, with AI blocks that never expire.
+
+Doctor Visit Life records what you note. It isn't a diagnosis and it doesn't give medical advice. In an emergency, call your local emergency number.
