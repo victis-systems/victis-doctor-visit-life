@@ -1,0 +1,4 @@
+1.3.1
+- Delete everything now keeps a copy on this phone only for 30 days. Bring it back under More, or clear it there.
+- Restoring a backup over your log keeps one too, so nothing is lost by mistake.
+- If the phone has no room for the copy, nothing is deleted.

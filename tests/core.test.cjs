@@ -401,3 +401,126 @@ test("nothing in the app can reach the internet but Report a bug (no fetch, XHR,
   assert.match(manifest, /only to send a bug report/);
   assert.match(fs.readFileSync(path.join(root, "android-app/allowed-permissions.txt"), "utf8"), /^android\.permission\.INTERNET\r?$/m);
 });
+
+// ---- The undo copy kept before "Delete everything" and other big deletes ----------------------------------------
+function filled(mem, key) {
+  const st = St.createStore(key || "t-undo", mem || memStorage());
+  L.add(st.data, { kind: "note", text: "Made-up note one", at: at("2026-12-01", 9) });
+  L.add(st.data, { kind: "symptom", name: "Example ache", severity: 4, at: at("2026-12-02", 9) });
+  st.data.ice.me = { name: "Pat Example", allergies: "Example dust" };
+  st.data.settings.theme = "light";
+  st.save();
+  return st;
+}
+
+test("undo: delete everything, then bring it all back", () => {
+  const mem = memStorage();
+  const st = filled(mem);
+  const before = JSON.parse(JSON.stringify(st.data));
+  const kept = st.wipe("Everything in the app");
+  assert.ok(kept && kept.at && kept.label === "Everything in the app");
+  assert.equal(st.data.entries.length, 0);
+  const list = st.undoList();
+  assert.equal(list.length, 1);
+  st.undo(0);
+  assert.deepEqual(st.data.entries, before.entries);
+  assert.deepEqual(st.data.ice, before.ice);
+  assert.equal(st.data.settings.theme, "light");
+  // It was saved, and the copy that was used is gone (nothing was in the app, so no new copy was made).
+  assert.equal(St.createStore("t-undo", mem).data.entries.length, 2);
+  assert.equal(st.undoList().length, 0);
+});
+
+test("undo: bringing a copy back over new things keeps the new things as a copy", () => {
+  const st = filled();
+  st.wipe();
+  L.add(st.data, { kind: "note", text: "Written after the delete", at: at("2026-12-03", 9) });
+  st.undo(0);
+  assert.equal(st.data.entries.length, 2);
+  const list = st.undoList();
+  assert.equal(list.length, 1);
+  assert.equal(list[0].data.entries[0].text, "Written after the delete");
+});
+
+test("undo: at most 3 copies, and not past 30 days", () => {
+  const mem = memStorage();
+  const st = filled(mem);
+  for (let i = 1; i <= 5; i++) {
+    L.add(st.data, { kind: "note", text: "note " + i, at: at("2026-12-03", 9) });
+    st.snapshot("Copy " + i);
+  }
+  const list = st.undoList();
+  assert.equal(list.length, St.UNDO_MAX);
+  assert.equal(St.UNDO_MAX, 3);
+  assert.deepEqual(list.map((x) => x.label), ["Copy 5", "Copy 4", "Copy 3"]);
+  // 31 days on, they're gone, and gone from the phone too.
+  const later = new Date(Date.now() + 31 * 86400000);
+  assert.equal(st.undoList(later).length, 0);
+  assert.equal(mem.getItem("t-undo.undo"), null);
+  // An old copy written directly is dropped as well; a 29-day-old one stays.
+  mem.setItem("t-undo.undo", JSON.stringify([
+    { at: new Date(Date.now() - 29 * 86400000).toISOString(), label: "Recent", data: St.blank() },
+    { at: new Date(Date.now() - 31 * 86400000).toISOString(), label: "Old", data: St.blank() },
+  ]));
+  assert.deepEqual(st.undoList().map((x) => x.label), ["Recent"]);
+  st.clearUndo();
+  assert.equal(st.undoList().length, 0);
+  assert.equal(mem.getItem("t-undo.undo"), null);
+});
+
+test("undo: an old copy that still holds an AI key loses it when brought back", () => {
+  const mem = memStorage();
+  const st = St.createStore("t-undo", mem);
+  const old = St.blank();
+  old.settings.aiKey = "vk_old_key"; old.settings.balance = 1234;
+  L.add(old, { kind: "note", text: "From before 1.3.0", at: at("2026-12-01", 9) });
+  mem.setItem("t-undo.undo", JSON.stringify([{ at: new Date().toISOString(), label: "Old copy", data: old }]));
+  st.undo(0);
+  assert.equal(st.data.entries[0].text, "From before 1.3.0");
+  assert.ok(!("aiKey" in st.data.settings) && !("balance" in st.data.settings));
+  assert.doesNotMatch(mem.getItem("t-undo"), /vk_old_key|1234/);
+});
+
+test("undo: backups never hold the undo copy", () => {
+  const st = filled();
+  L.add(st.data, { kind: "note", text: "Deleted before the backup", at: at("2026-12-03", 9) });
+  st.snapshot("Something deleted");
+  st.data.entries = st.data.entries.filter((x) => x.text !== "Deleted before the backup");
+  const backup = st.backupText("Test App");
+  assert.doesNotMatch(backup, /Deleted before the backup|Something deleted|undo/i);
+  const parsed = JSON.parse(backup);
+  assert.deepEqual(Object.keys(parsed).sort(), ["app", "data", "kind", "savedAt"]);
+});
+
+test("undo: when the copy can't be kept, nothing is deleted", () => {
+  const mem = memStorage();
+  const st = filled(mem);
+  const full = { getItem: mem.getItem, removeItem: mem.removeItem, setItem: (k, v) => { if (k.endsWith(".undo")) throw new Error("QuotaExceededError"); mem.setItem(k, v); } };
+  const st2 = St.createStore("t-undo", full);
+  assert.throws(() => st2.wipe("Everything in the app"), /room on this phone/);
+  assert.equal(st2.data.entries.length, 2);
+  assert.throws(() => St.createStore("x", null).snapshot("Anything"), /nothing was deleted/);
+  // With nothing written, Delete everything needs no copy.
+  const empty = St.createStore("t-empty", memStorage());
+  assert.equal(empty.wipe(), null);
+  assert.equal(empty.undoList().length, 0);
+  assert.equal(st.data.entries.length, 2);
+});
+
+test("a part delete leaves the rest of the history", () => {
+  const st = filled();
+  const ids = st.data.entries.map((x) => x.id);
+  assert.ok(L.remove(st.data, ids[0]));
+  assert.deepEqual(st.data.entries.map((x) => x.id), [ids[1]]);
+  assert.equal(st.data.ice.me.name, "Pat Example");
+  assert.equal(st.undoList().length, 0); // one entry has its own Undo; no whole copy needed
+});
+
+test("undo: an empty visit page the app set up doesn't count as something to keep", () => {
+  const st = St.createStore("t-blankvisit", memStorage());
+  st.data.visits.push({ id: "v1", personId: "me", date: "", doctor: "", form: { concern: "  " }, done: false });
+  assert.equal(st.hasContent(), false);
+  assert.equal(st.wipe(), null);
+  st.data.visits.push({ id: "v2", personId: "me", date: "", doctor: "", form: { concern: "Headaches" }, done: false });
+  assert.equal(st.hasContent(), true);
+});

@@ -11,7 +11,7 @@
   "use strict";
   var VC = window.VictisCare, U = VC.util, L = VC.log, S = VC.summary, I = VC.ice, K = VC.lock, R = VC.report;
   var APP = "Doctor Visit Life";
-  var VERSION = "1.3.0";
+  var VERSION = "1.3.1";
   var store = VC.store.createStore("victis-doctor-visit-life");
 
   var ui = { tab: "log", sheet: null, show: false, prep: null, flash: null, busy: {}, logDays: 14, lockPreview: null, logFilter: "all", showZoom: 1 };
@@ -54,6 +54,26 @@
     toastTimer = setTimeout(function () { t.hidden = true; toastUndo = null; }, undo ? 7000 : 3200);
   }
   function hideToast() { var t = document.getElementById("toast"); t.hidden = true; toastUndo = null; clearTimeout(toastTimer); }
+  /**
+   * Inside Victis Dev every app is a tab on one site and they all share one storage, so "Delete everything" is
+   * never offered there. window.__victisDevTab (true or false) overrides the check for tests.
+   */
+  function isDevTab() {
+    if (typeof window.__victisDevTab === "boolean") return window.__victisDevTab;
+    return location.hostname === "dev.victis.systems" && location.pathname.indexOf("/apps/") === 0;
+  }
+  /** Keeps an undo copy before a big delete. Returns it, or null after telling the person it couldn't be kept. */
+  function keepUndo(label) {
+    try { return store.snapshot(label); } catch (err) { toast(err.message); return null; }
+  }
+  /** Brings back the undo copy taken at `at` (an ISO time). */
+  function bringBack(at) {
+    var list = store.undoList(), i = -1;
+    list.forEach(function (x, j) { if (x.at === at && i < 0) i = j; });
+    if (i < 0) throw new Error("That undo copy isn't on this phone any more.");
+    store.undo(i);
+    applyLook();
+  }
   function native(plugin, method, args) {
     var cap = window.Capacitor;
     if (!cap || typeof cap.nativePromise !== "function" || !(cap.isNativePlatform && cap.isNativePlatform())) return null;
@@ -222,7 +242,7 @@
     { id: "after", q: "What do I do after the visit?", a: "<p>On the Visit tab, tap The visit is done. Tick the questions you asked and write down what the doctor said and what happens next. It's kept under Past visits, and goes at the top of your next page. Your next report starts from the day after, and unasked questions carry over.</p>" },
     { id: "ice", q: "What is the ICE card?", a: "<p>ICE means In Case of Emergency. It holds what someone helping you should know, like allergies and medicines, and who to call. You pick which lines may show on the lock screen picture, because anyone holding your phone can read the lock screen.</p>" },
     { id: "lock", q: "How do I put the ICE card on my lock screen?", a: "<p>Fill in the card, then on the ICE card tab tap Set as my lock screen. It changes only the lock screen. To undo it, pick another lock screen picture in your phone's settings. On a computer, save the picture instead.</p>" },
-    { id: "backup", q: "How do I keep my log safe, or move it to a new phone?", a: "<p>Under More, tap Save a backup now and then, and keep the file somewhere safe. Lock it with a password so nobody else can open it; if the password is forgotten, nobody can open the file. On a new phone, install the app and tap Restore from a backup. The backup holds health notes, so treat it like a medical record.</p>" },
+    { id: "backup", q: "How do I keep my log safe, or move it to a new phone?", a: "<p>Under More, tap Save a backup now and then, and keep the file somewhere safe. Lock it with a password so nobody else can open it; if the password is forgotten, nobody can open the file. On a new phone, install the app and tap Restore from a backup. The backup holds health notes, so treat it like a medical record.</p><p>If you tap Delete everything, a copy stays on this phone only for 30 days. Bring it back under More, in Bring back what was deleted, or clear it there.</p>" },
     { id: "text", q: "Can I make the text bigger?", a: "<p>Yes. Under More, then Look, pick Large or Extra large. You can also pick light or dark there.</p>" },
   ];
   function helpList(open) {
@@ -528,6 +548,15 @@
     h += '<h2>Help</h2><div class="card">' + helpList("") +
       '<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="welcome-again">Show the welcome again</button><button class="btn ghost" data-act="report-bug">Report a bug</button></div></div>';
 
+    var undos = store.undoList();
+    if (undos.length) {
+      h += '<h2>Bring back what was deleted</h2><div class="card" id="undo-card"><p class="small" style="margin-top:0">A copy of what was deleted is kept on this phone only, for 30 days, so it can be brought back. It isn\'t in backups.</p><ul class="plain">' +
+        undos.map(function (x, i) {
+          return '<li class="spread"><span>' + e(x.label) + ' <span class="faint">' + e(U.fmtDay(x.at)) + '</span></span><button class="btn" data-undo="' + i + '">Bring it back</button></li>';
+        }).join("") + "</ul>" +
+        '<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="undo-clear">Clear the undo copy</button></div>' + flashHtml("undo") + "</div>";
+    }
+
     var hasData = data().entries.length > 0;
     h += '<h2>Backup</h2><div class="card"><p class="small" style="margin-top:0">Your log, visits and ICE card live only on this phone. Save a backup now and then and keep it somewhere safe. The backup holds health notes, so treat it like a medical record.</p>' +
       (hasData ? '<p class="small' + (!s.lastBackup || U.dayKey(U.addDays(new Date(), -30)) > U.dayKey(s.lastBackup) ? " notice" : " faint") + '">' +
@@ -548,10 +577,11 @@
       '<p style="margin-top:0">' + APP + " " + VERSION + " is a free Victis app. No account, no ads, no tracking.</p>" +
       "<p>Your log, your visits and your ICE card stay on this phone. Your report is written on the phone, in plain code, from your answers and your log. Nothing from it is sent anywhere.</p>" +
       "<p>The internet permission is optional and is only ever used to send a bug report you write. Nothing else in the app goes online, and your data stays on your phone. Report a bug, under Help, sends your words, the app version and the Android version to the Victis bug intake (bugs.victis.systems), only when you tap Send. A report written with no connection waits on the phone and goes when it's back online.</p>" +
+      "<p>After Delete everything, a copy stays on this phone only for 30 days so it can be brought back from More. You can clear it there.</p>" +
       "<p>This app records what you note. It isn't a diagnosis and it doesn't give medical advice. In an emergency, call your local emergency number.</p>" +
       '<p><a href="https://github.com/victis-systems/victis-doctor-visit-life" target="_blank" rel="noopener noreferrer">Source code</a> (Apache-2.0)</p></div>';
 
-    h += '<div style="margin-top:18px"><button class="btn danger" data-act="wipe">Delete everything in this app</button></div>';
+    if (!isDevTab()) h += '<div style="margin-top:18px"><button class="btn danger" data-act="wipe">Delete everything in this app</button></div>';
     return h;
   }
 
@@ -869,7 +899,9 @@
   }
   /** Puts a backup's data in place of what's on the phone, after asking when there's something to lose. */
   function restoreText(text, place) {
-    if (data().entries.length && place !== "unlock" && !confirm("Restore this backup? It replaces your log, visits and ICE card on this phone with the ones in the file.")) return false;
+    store.restore(text, APP, true); // checks the file without changing anything
+    if (data().entries.length && place !== "unlock" && !confirm("Restore this backup? It replaces your log, visits and ICE card on this phone with the ones in the file. What's here now is kept on this phone for 30 days, so you can bring it back from More.")) return false;
+    if (store.hasContent() && !keepUndo("What was here before restoring a backup")) return false;
     store.restore(text, APP);
     save();
     ui.sheet = null;
@@ -912,7 +944,7 @@
 
   // ---- Events -----------------------------------------------------------------------------------------------
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest("[data-act],[data-add],[data-edit],[data-tab],[data-range],[data-sev],[data-mood],[data-pickname],[data-took],[data-missed],[data-stopmed],[data-asked],[data-welcome],[data-look],[data-help],[data-filter],[data-zoom],[data-pastvisit],[data-prefill]");
+    var t = ev.target.closest("[data-act],[data-add],[data-edit],[data-tab],[data-range],[data-sev],[data-mood],[data-pickname],[data-took],[data-missed],[data-stopmed],[data-asked],[data-welcome],[data-look],[data-help],[data-filter],[data-zoom],[data-pastvisit],[data-prefill],[data-undo]");
     if (!t) return;
     var act = t.getAttribute("data-act");
     if (act === "close-sheet") { if (ev.target === t) closeSheet(); return; }
@@ -967,6 +999,14 @@
       delete currentVisit().form[t.getAttribute("data-prefill")];
       save();
       render();
+      return;
+    }
+    if (t.hasAttribute("data-undo")) {
+      var uc = store.undoList()[+t.getAttribute("data-undo")];
+      if (!uc) { render(); return; }
+      if (!confirm("Bring back what was deleted: " + uc.label + " (" + U.fmtDay(uc.at) + ")?" +
+        (store.hasContent() ? " What's in the app now is kept as an undo copy, so it isn't lost." : ""))) return;
+      try { bringBack(uc.at); setFlash("undo", "ok", "Brought back."); render(); toast("Brought back"); } catch (err) { toast(err.message); }
       return;
     }
     if (t.hasAttribute("data-pastvisit")) { openSheet({ kind: "past", visitId: t.getAttribute("data-pastvisit") }); return; }
@@ -1030,16 +1070,24 @@
       case "export-plain": exportBackup(); break;
       case "unlock-restore": unlockRestore(); break;
       case "import": document.getElementById("f-import").click(); break;
+      case "undo-clear":
+        if (!confirm("Delete the undo copy from this phone? What was deleted can't be brought back after this.")) break;
+        store.clearUndo();
+        render();
+        toast("Undo copy cleared");
+        break;
       case "wipe":
-        if (confirm("Delete your whole log, your visits, your medicines and your ICE card from this phone? This can't be undone.") && confirm("Are you sure? Save a backup first if you might want it back.")) {
-          var old = data().settings;
-          store.wipe();
+        if (isDevTab()) break; // never inside Victis Dev: every app there shares one storage
+        if (confirm("Delete your whole log, your visits, your medicines and your ICE card from this phone? A copy is kept on this phone for 30 days, so you can bring it back from More, and you can clear it there.") && confirm("Are you sure?")) {
+          var old = data().settings, kept;
+          try { kept = store.wipe("Everything in the app"); } catch (err) { toast(err.message); break; }
           // Keep how the app looks. Everything else is gone.
           ["theme", "textSize", "welcomed"].forEach(function (k) { if (old[k] != null) data().settings[k] = old[k]; });
           save();
           ui.tab = "log";
           render();
-          toast("Deleted");
+          if (kept) toast("Everything deleted", function () { try { bringBack(kept.at); } catch (err) { toast(err.message); } });
+          else toast("Everything deleted");
         }
         break;
     }

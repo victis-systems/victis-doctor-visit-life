@@ -354,14 +354,14 @@ test("Report a bug sends only on Send, and one written offline waits and goes wh
   await expect(box.locator(".vrb-send")).toBeDisabled();
   await box.locator("#vrb-text").fill("Saved a made-up symptom and the Log list went blank.");
   await expect(box.locator(".vrb-what")).toContainText("Doctor Visit Life");
-  await expect(box.locator(".vrb-what")).toContainText("1.3.0");
+  await expect(box.locator(".vrb-what")).toContainText("1.3.1");
   expect(posts).toHaveLength(0); // nothing goes before Send
   await box.locator(".vrb-send").click();
   await expect(box.getByRole("status")).toContainText("it is sent");
   expect(posts).toHaveLength(1);
   expect(posts[0].url).toBe("https://bugs.victis.systems/report");
   expect(Object.keys(posts[0].body).sort()).toEqual(["android", "app", "description", "version"]);
-  expect(posts[0].body).toMatchObject({ app: "victis-doctor-visit-life", version: "1.3.0", description: "Saved a made-up symptom and the Log list went blank." });
+  expect(posts[0].body).toMatchObject({ app: "victis-doctor-visit-life", version: "1.3.1", description: "Saved a made-up symptom and the Log list went blank." });
   expect(await pending()).toBe(0);
   await page.keyboard.press("Escape");
   await expect(box).toHaveCount(0);

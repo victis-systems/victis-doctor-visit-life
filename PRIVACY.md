@@ -6,6 +6,8 @@ Doctor Visit Life keeps your health notes on your phone.
 
 Everything you put in the app: symptoms, mood, medicines, questions, notes, your answers in Prepare my visit, your visits and your ICE card. It's kept in the app's own storage. Victis can't see it. There's no account, no ads, no analytics and no crash reporting. Android's own backup is turned off for this app, so your notes aren't copied to a cloud account; save a backup file yourself if you want one. You can lock it with a password; the app encrypts it on the phone, and the password is never stored or sent anywhere, so nobody can open the file without it, and nobody can reset it.
 
+"Delete everything" on the More tab deletes it all from the app, but keeps an undo copy on this phone only for 30 days, so it can be brought back from More if it was a mistake. Restoring a backup over your log keeps one too. The undo copy never goes in a backup file. At most 3 are kept, each is deleted after 30 days, and "Clear the undo copy" under More deletes them right away.
+
 ## Nothing else leaves your phone
 
 The internet permission is optional and is only ever used to send a bug report you write. Nothing else in the app goes online, and your data stays on your phone. Your visit report is written on the phone, in plain code, from your answers and your log, like filling in a form. There's no AI in the app, and nothing from your log is sent to Victis or anyone else.
