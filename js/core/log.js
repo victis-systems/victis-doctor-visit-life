@@ -145,6 +145,12 @@
         first: items[0].at,
         last: items[items.length - 1].at,
         trend: trendOf(items, fromDay, toDay),
+        // The worst it got each day it was logged, oldest first: the chart on the visit page.
+        series: (function () {
+          var byDay = {};
+          items.forEach(function (e) { var d = U.dayKey(e.at); if (byDay[d] == null || e.severity > byDay[d]) byDay[d] = e.severity; });
+          return Object.keys(byDay).sort().map(function (d) { return { day: d, max: byDay[d] }; });
+        })(),
         notes: items.filter(function (e) { return e.note; }).map(function (e) { return { at: e.at, note: e.note }; }),
       };
     }).sort(function (a, b) { return b.count - a.count || b.worst - a.worst; });

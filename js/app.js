@@ -8,9 +8,9 @@
  */
 (function () {
   "use strict";
-  var VC = window.VictisCare, U = VC.util, L = VC.log, S = VC.summary, I = VC.ice;
+  var VC = window.VictisCare, U = VC.util, L = VC.log, S = VC.summary, I = VC.ice, K = VC.lock;
   var APP = "Doctor Visit Life";
-  var VERSION = "1.1.0";
+  var VERSION = "1.2.0";
   var store = VC.store.createStore("victis-doctor-visit-life");
   var brain = VC.brain.create({ get settings() { return store.data.settings; } }, save);
 
@@ -114,8 +114,20 @@
       meds: L.medsFor(data(), me()),
       visitDate: v.date, doctor: v.doctor, reason: v.reason,
       ai: v.showAi && v.ai ? v.ai : "",
+      lastVisit: v.showLast !== false ? lastVisitForPage() : null,
       app: APP,
     };
+  }
+  /** What the doctor said last time, for the top of the next page. Null when nothing was written down. */
+  function lastVisitForPage() {
+    var l = lastDoneVisit();
+    if (!l || !(l.said || l.next)) return null;
+    return { date: l.doneOn, doctor: l.doctor || "", said: l.said || "", next: l.next || "" };
+  }
+  /** Every finished visit, newest first. */
+  function pastVisits() {
+    return data().visits.filter(function (v) { return v.personId === me() && v.done; })
+      .sort(function (a, b) { return (b.doneOn || "") < (a.doneOn || "") ? -1 : (b.doneOn || "") > (a.doneOn || "") ? 1 : 0; });
   }
   /** Exactly what the AI block sends: the plain summary of the log, the period and the reason in their words. */
   function aiInput(v) {
@@ -186,11 +198,11 @@
     { id: "meds", q: "How do one-tap medicines work?", a: "<p>When you log a medicine, tick \"I take this regularly\". Next time you tap Medicine it's a button: Took it, or Missed. You can also add them under More, then My medicines.</p>" },
     { id: "visit", q: "How do I get ready for a visit?", a: "<ol><li>Open the Visit tab and fill in the date, who you're seeing and why you're going.</li><li>Pick what the summary covers, like the last 30 days or since your last visit.</li><li>Check the page in the preview. Add any questions you still have.</li><li>At the visit, tap Show at the visit, or print it beforehand.</li></ol>" },
     { id: "show", q: "What does Show at the visit do?", a: "<p>It fills the screen with your one-page summary and your questions at the top. Turn the phone toward your doctor, or read from it. Tap a question once you've asked it. The A+ button makes the page bigger.</p>" },
-    { id: "after", q: "What do I do after the visit?", a: "<p>On the Visit tab, tap The visit is done. Tick the questions you asked and write down what the doctor said. Your next summary starts from the day after, and unasked questions carry over.</p>" },
+    { id: "after", q: "What do I do after the visit?", a: "<p>On the Visit tab, tap The visit is done. Tick the questions you asked and write down what the doctor said and what happens next. It's kept under Past visits, and goes at the top of your next page. Your next summary starts from the day after, and unasked questions carry over.</p>" },
     { id: "ice", q: "What is the ICE card?", a: "<p>ICE means In Case of Emergency. It holds what someone helping you should know, like allergies and medicines, and who to call. You pick which lines may show on the lock screen picture, because anyone holding your phone can read the lock screen.</p>" },
     { id: "lock", q: "How do I put the ICE card on my lock screen?", a: "<p>Fill in the card, then on the ICE card tab tap Set as my lock screen. It changes only the lock screen. To undo it, pick another lock screen picture in your phone's settings. On a computer, save the picture instead.</p>" },
     { id: "ai", q: "What is the AI write-up, and what does it send?", a: "<p>It's optional and the only paid part. It turns your log into a short summary in your own words and suggests questions. It doesn't diagnose or suggest treatment. Before anything is sent, you see exactly what goes: the summary of your log for the period, and your reason for the visit if you typed one. Your name, birth date, contacts, doctor and ICE card are never sent.</p>" },
-    { id: "backup", q: "How do I keep my log safe, or move it to a new phone?", a: "<p>Under More, tap Save a backup now and then, and keep the file somewhere safe. On a new phone, install the app and tap Restore from a backup. The backup holds health notes, so treat it like a medical record.</p>" },
+    { id: "backup", q: "How do I keep my log safe, or move it to a new phone?", a: "<p>Under More, tap Save a backup now and then, and keep the file somewhere safe. Lock it with a password so nobody else can open it; if the password is forgotten, nobody can open the file. On a new phone, install the app and tap Restore from a backup. The backup holds health notes, so treat it like a medical record.</p>" },
     { id: "text", q: "Can I make the text bigger?", a: "<p>Yes. Under More, then Look, pick Large or Extra large. You can also pick light or dark there.</p>" },
   ];
   function helpList(open) {
@@ -318,6 +330,7 @@
     h += "<h2>Preview</h2>";
     h += '<div class="paper">' + S.html(b, summaryExtra(v)) + "</div>";
     h += '<label class="switch"><input type="checkbox" data-visitbox="showName"' + (v.showName ? " checked" : "") + " /> Put my name and birth date on the page (from the ICE card)</label>";
+    if (lastVisitForPage()) h += '<label class="switch"><input type="checkbox" data-visitbox="showLast"' + (v.showLast !== false ? " checked" : "") + " /> Put what the doctor said last time on the page</label>";
 
     // The optional AI block.
     h += '<h2>Write it up with AI <span class="tag">AI blocks</span></h2><div class="card">';
@@ -335,7 +348,28 @@
 
     h += '<div class="card"><p style="margin-top:0"><b>After the visit</b></p><p class="small">Tick the questions you asked and note the answers. The next summary starts from the day after.</p>' +
       '<button class="btn" data-act="visit-done">The visit is done</button></div>';
-    if (last) h += '<p class="faint">Last visit marked done on ' + e(U.fmtDay(last.doneOn)) + (last.doctor ? " with " + e(last.doctor) : "") + ".</p>";
+    h += viewPastVisits();
+    return h;
+  }
+
+  /** The visits that are done, newest first: what the doctor said, what happens next and the answers they gave. */
+  function viewPastVisits() {
+    var list = pastVisits();
+    if (!list.length) return "";
+    var h = '<h2>Past visits</h2>';
+    list.forEach(function (pv, i) {
+      var asked = pv.asked || [];
+      var title = U.fmtDay(pv.doneOn) + (pv.doctor ? " with " + pv.doctor : "");
+      h += '<details class="card past"' + (i === 0 ? " open" : "") + "><summary><b>" + e(title) + "</b>" +
+        (pv.reason ? '<span class="soft small"> · ' + e(pv.reason) + "</span>" : "") + "</summary>";
+      if (pv.said) h += '<p class="small"><b>What the doctor said:</b> ' + e(pv.said) + "</p>";
+      if (pv.next) h += '<p class="small"><b>What happens next:</b> ' + e(pv.next) + "</p>";
+      if (asked.length) h += '<p class="small" style="margin-bottom:4px"><b>Questions I asked</b></p><ul class="small past-qs">' + asked.map(function (q) {
+        return "<li>" + e(q.text) + (q.answer ? '<br><span class="soft">Answer: ' + e(q.answer) + "</span>" : "") + "</li>";
+      }).join("") + "</ul>";
+      if (!pv.said && !pv.next && !asked.length) h += '<p class="small soft">Nothing written down for this visit.</p>';
+      h += '<div class="row"><button class="btn ghost" data-pastvisit="' + e(pv.id) + '" aria-label="Edit the notes for ' + e(title) + '">Edit the notes</button></div></details>';
+    });
     return h;
   }
 
@@ -456,7 +490,7 @@
       '<p style="margin-top:0">' + APP + " " + VERSION + " is a free Victis app. No account, no ads, no tracking.</p>" +
       "<p>Your log, your visits and your ICE card stay on this phone. Nothing is sent anywhere unless you tap the AI write-up and then Send. That sends only the summary of your log shown on that screen (no name, birth date, contacts or doctor) to the Victis AI server, which uses the Anthropic API to write the reply. It isn't stored there.</p>" +
       "<p>This app records what you note. It isn't a diagnosis and it doesn't give medical advice. In an emergency, call your local emergency number.</p>" +
-      '<p><a href="https://github.com/victis-systems/victis-doctor-visit-life" target="_blank" rel="noopener noreferrer">Source code</a> (GPL-3.0)</p></div>';
+      '<p><a href="https://github.com/victis-systems/victis-doctor-visit-life" target="_blank" rel="noopener noreferrer">Source code</a> (Apache-2.0)</p></div>';
 
     if (s.aiKey) h += '<div style="margin-top:18px"><button class="btn danger" data-act="forget-key">Remove my AI key from this phone and the server</button></div>';
     h += '<div style="margin-top:12px"><button class="btn danger" data-act="wipe">Delete everything in this app</button></div>';
@@ -466,7 +500,7 @@
   // ---- Sheets -----------------------------------------------------------------------------------------------
   function sheetTitle() {
     var k = ui.sheet && ui.sheet.kind;
-    return { symptom: "Symptom", mood: "Mood", med: "Medicine", question: "Question", note: "Note", ice: "ICE card", "med-add": "Add a medicine", ai: "AI write-up", done: "The visit is done", help: "Help" }[k] || "";
+    return { symptom: "Symptom", mood: "Mood", med: "Medicine", question: "Question", note: "Note", ice: "ICE card", "med-add": "Add a medicine", ai: "AI write-up", done: "The visit is done", past: "Notes from the visit", backup: "Save a backup", unlock: "Open a locked backup", help: "Help" }[k] || "";
   }
   function whenField(at) {
     return '<label for="s-at">When</label><input type="datetime-local" id="s-at" value="' + e(U.localInput(at || new Date())) + '" />';
@@ -537,6 +571,35 @@
     if (sh.kind === "ice") return h + iceForm();
     if (sh.kind === "ai") return h + aiSheet();
     if (sh.kind === "done") return h + doneSheet();
+    if (sh.kind === "backup") {
+      h += '<p class="small" style="margin-top:0">The backup holds your health notes. Lock it with a password so nobody else can open it if the file gets shared or lost.</p>' +
+        '<label for="b-pass">Password</label><input type="password" id="b-pass" autocomplete="new-password" maxlength="200" />' +
+        '<label for="b-again">The same password again</label><input type="password" id="b-again" autocomplete="new-password" maxlength="200" />' +
+        '<p class="faint">At least ' + K.MIN_LENGTH + ' characters. Write it down somewhere safe: if it\'s forgotten, the backup can\'t be opened, and nobody can reset it.</p>' +
+        flashHtml("backup-sheet") +
+        '<div class="row" style="margin-top:12px"><button class="btn primary" data-act="export-locked"' + (ui.busy.backup ? " disabled" : "") + ">" + (ui.busy.backup ? "Locking…" : "Save it locked") + "</button>" +
+        '<button class="btn ghost" data-act="export-plain">Save without a password</button></div>';
+      return h;
+    }
+    if (sh.kind === "unlock") {
+      var pk = K.peek(ui.pendingRestore || "") || {};
+      h += '<p class="small" style="margin-top:0">This backup is locked' + (pk.savedAt ? " (saved " + e(U.fmtDay(pk.savedAt)) + ")" : "") + ". Type the password it was saved with.</p>" +
+        '<label for="u-pass">Password</label><input type="password" id="u-pass" autocomplete="current-password" maxlength="200" />' +
+        (data().entries.length ? '<p class="faint">Opening it replaces what\'s on this phone now.</p>' : "") +
+        flashHtml("unlock") +
+        '<div class="row" style="margin-top:12px"><button class="btn primary" data-act="unlock-restore"' + (ui.busy.unlock ? " disabled" : "") + ">" + (ui.busy.unlock ? "Opening…" : "Open and restore") + '</button><button class="btn ghost" data-act="close-sheet-btn">Cancel</button></div>';
+      return h;
+    }
+    if (sh.kind === "past") {
+      var pv = visitById(sh.visitId) || {};
+      h += '<label for="p-doctor">Who you saw</label><input type="text" id="p-doctor" maxlength="120" value="' + e(pv.doctor || "") + '" />' +
+        '<label for="p-said">What the doctor said</label><textarea id="p-said" rows="4" maxlength="2000">' + e(pv.said || "") + "</textarea>" +
+        '<label for="p-next">What happens next</label><textarea id="p-next" rows="3" maxlength="1000">' + e(pv.next || "") + "</textarea>";
+      (pv.asked || []).forEach(function (q, i) {
+        h += '<label for="p-a' + i + '">Answer to: ' + e(q.text) + '</label><textarea id="p-a' + i + '" rows="2" maxlength="1000">' + e(q.answer || "") + "</textarea>";
+      });
+      return h + '<div class="row" style="margin-top:12px"><button class="btn primary" data-act="past-save">Save</button><button class="btn ghost" data-act="close-sheet-btn">Cancel</button></div>';
+    }
     return h;
   }
 
@@ -578,6 +641,9 @@
       h += '<div class="card"><label class="switch"><input type="checkbox" data-doneq="' + e(q.id) + '" /> ' + e(q.text) + "</label>" +
         '<textarea data-donea="' + e(q.id) + '" rows="2" maxlength="1000" placeholder="What the doctor said (optional)" aria-label="Answer"></textarea></div>';
     });
+    h += '<label for="done-said">What the doctor said <span class="faint">(optional)</span></label><textarea id="done-said" rows="3" maxlength="2000" placeholder="For example, blood pressure is fine, try cutting back on coffee"></textarea>' +
+      '<label for="done-next">What happens next <span class="faint">(optional)</span></label><textarea id="done-next" rows="2" maxlength="1000" placeholder="For example, blood test next week, come back in 3 months"></textarea>' +
+      '<p class="faint">It stays on this phone, under Past visits on the Visit tab, and goes at the top of your next page.</p>';
     return h + '<div class="row" style="margin-top:12px"><button class="btn primary" data-act="done-save">Mark the visit done</button><button class="btn ghost" data-act="close-sheet-btn">Cancel</button></div>';
   }
 
@@ -710,8 +776,27 @@
     });
   }
 
+  function questionText(id) {
+    var q = data().entries.filter(function (x) { return x.id === id; })[0];
+    return q ? q.text : "";
+  }
+  function visitById(id) { return data().visits.filter(function (v) { return v.id === id; })[0]; }
+  function savePastVisit() {
+    var pv = visitById(ui.sheet.visitId);
+    if (!pv) return closeSheet();
+    pv.doctor = val("p-doctor").trim().slice(0, 120);
+    pv.said = val("p-said").trim().slice(0, 2000);
+    pv.next = val("p-next").trim().slice(0, 1000);
+    (pv.asked || []).forEach(function (q, i) {
+      q.answer = val("p-a" + i).trim().slice(0, 1000);
+      if (q.id && questionText(q.id)) L.update(data(), q.id, { answer: q.answer });
+    });
+    save();
+    closeSheet();
+    toast("Saved");
+  }
   function markDone() {
-    var v = currentVisit(), d = data();
+    var v = currentVisit(), d = data(), asked = [];
     document.querySelectorAll("[data-doneq]").forEach(function (el) {
       var id = el.getAttribute("data-doneq");
       var ans = document.querySelector('[data-donea="' + id + '"]');
@@ -719,8 +804,12 @@
       if (el.checked) changes.status = "asked";
       if (ans && ans.value.trim()) changes.answer = ans.value.trim().slice(0, 1000);
       if (Object.keys(changes).length) L.update(d, id, changes);
+      if (el.checked) asked.push({ id: id, text: questionText(id), answer: changes.answer || "" });
     });
     var today = U.dayKey(new Date());
+    v.asked = asked;
+    v.said = val("done-said").trim().slice(0, 2000);
+    v.next = val("done-next").trim().slice(0, 1000);
     v.done = true;
     v.doneOn = v.date && v.date <= today ? v.date : today;
     save();
@@ -728,31 +817,84 @@
     toast("Visit marked done. Your next summary starts from here.");
   }
 
-  function exportBackup() {
-    download("doctor-visit-life-backup-" + U.dayKey(new Date()) + ".json", "application/json", store.backupText(APP, false));
+  /** Renders again without losing what's typed in these fields (a re-render rebuilds the sheet). */
+  function renderKeeping(ids) {
+    var kept = ids.map(function (id) { return val(id); });
+    render();
+    ids.forEach(function (id, i) { var el = document.getElementById(id); if (el) el.value = kept[i]; });
+  }
+  function backupName() { return "doctor-visit-life-backup-" + U.dayKey(new Date()) + ".json"; }
+  function backupSaved(locked) {
     data().settings.lastBackup = new Date().toISOString();
     save();
-    setFlash("backup", "ok", "Backup saved. Your AI key isn't in it, so a shared copy can't spend your blocks.");
+    ui.sheet = null;
+    setFlash("backup", "ok", locked ? "Locked backup saved. Keep the password safe: it's the only way to open it." : "Backup saved without a password. Keep the file somewhere private.");
     render();
+  }
+  function exportBackup() {
+    download(backupName(), "application/json", store.backupText(APP, false));
+    backupSaved(false);
+  }
+  function exportLocked() {
+    var pass = val("b-pass"), problem = K.checkPassword(pass, val("b-again"));
+    if (problem) { setFlash("backup-sheet", "error", problem); renderKeeping(["b-pass", "b-again"]); return; }
+    ui.busy.backup = true; renderKeeping(["b-pass", "b-again"]);
+    K.lock(store.backupText(APP, false), pass, APP).then(function (text) {
+      ui.busy.backup = false;
+      download(backupName(), "application/json", text);
+      backupSaved(true);
+    }, function (err) {
+      ui.busy.backup = false;
+      setFlash("backup-sheet", "error", err.message);
+      renderKeeping(["b-pass", "b-again"]);
+    });
+  }
+  /** Puts a backup's data in place of what's on the phone, after asking when there's something to lose. */
+  function restoreText(text, place) {
+    if (data().entries.length && place !== "unlock" && !confirm("Restore this backup? It replaces your log, visits and ICE card on this phone with the ones in the file.")) return false;
+    store.restore(text, APP);
+    save();
+    ui.sheet = null;
+    ui.pendingRestore = null;
+    setFlash("backup", "ok", "Restored.");
+    render();
+    return true;
   }
   function importBackup(file) {
     var r = new FileReader();
     r.onload = function () {
-      try {
-        store.restore(String(r.result), APP);
-        save();
-        setFlash("backup", "ok", "Restored.");
-      } catch (err) {
-        setFlash("backup", "error", err.message);
+      var text = String(r.result);
+      var input = document.getElementById("f-import");
+      if (input) input.value = "";
+      if (K.isLocked(text)) {
+        var pk = K.peek(text);
+        if (pk && pk.app && pk.app !== APP) { setFlash("backup", "error", "That backup is from " + pk.app + "."); render(); return; }
+        ui.pendingRestore = text;
+        openSheet({ kind: "unlock" });
+        var f = document.getElementById("u-pass"); if (f) f.focus();
+        return;
       }
-      render();
+      try { restoreText(text, "file"); } catch (err) { setFlash("backup", "error", err.message); render(); }
     };
     r.readAsText(file);
+  }
+  function unlockRestore() {
+    var pass = val("u-pass");
+    ui.busy.unlock = true; renderKeeping(["u-pass"]);
+    K.unlock(ui.pendingRestore || "", pass).then(function (text) {
+      ui.busy.unlock = false;
+      try { restoreText(text, "unlock"); } catch (err) { setFlash("unlock", "error", err.message); render(); }
+    }, function (err) {
+      ui.busy.unlock = false;
+      setFlash("unlock", "error", err.message);
+      render();
+      var up = document.getElementById("u-pass"); if (up) up.focus();
+    });
   }
 
   // ---- Events -----------------------------------------------------------------------------------------------
   document.addEventListener("click", function (ev) {
-    var t = ev.target.closest("[data-act],[data-add],[data-edit],[data-tab],[data-range],[data-sev],[data-mood],[data-pickname],[data-took],[data-missed],[data-stopmed],[data-asked],[data-welcome],[data-look],[data-help],[data-filter],[data-zoom]");
+    var t = ev.target.closest("[data-act],[data-add],[data-edit],[data-tab],[data-range],[data-sev],[data-mood],[data-pickname],[data-took],[data-missed],[data-stopmed],[data-asked],[data-welcome],[data-look],[data-help],[data-filter],[data-zoom],[data-pastvisit]");
     if (!t) return;
     var act = t.getAttribute("data-act");
     if (act === "close-sheet") { if (ev.target === t) closeSheet(); return; }
@@ -802,6 +944,7 @@
       if (m) { m.active = false; save(); render(); toast(m.name + " is off your medicines. Past entries stay.", function () { m.active = true; }); }
       return;
     }
+    if (t.hasAttribute("data-pastvisit")) { openSheet({ kind: "past", visitId: t.getAttribute("data-pastvisit") }); return; }
     if (t.hasAttribute("data-asked")) {
       var qid = t.getAttribute("data-asked");
       L.update(data(), qid, { status: "asked" }); save(); render();
@@ -835,6 +978,7 @@
       case "ai-clear": { var av = currentVisit(); av.ai = ""; av.aiAt = ""; av.aiText = ""; save(); render(); break; }
       case "visit-done": openSheet({ kind: "done" }); break;
       case "done-save": markDone(); break;
+      case "past-save": savePastVisit(); break;
       case "ice-edit": openSheet({ kind: "ice" }); break;
       case "ice-save": saveIce(); break;
       case "ice-fillmeds": {
@@ -870,7 +1014,10 @@
         if (!confirm("Remove your AI key? Any credits left on it are lost.")) break;
         brain.forget().then(function () { setFlash("blocks", "ok", "Your AI key is removed."); render(); }, function (err) { setFlash("blocks", "error", err.message); render(); });
         break;
-      case "export": exportBackup(); break;
+      case "export": openSheet({ kind: "backup" }); var bp = document.getElementById("b-pass"); if (bp) bp.focus(); break;
+      case "export-locked": exportLocked(); break;
+      case "export-plain": exportBackup(); break;
+      case "unlock-restore": unlockRestore(); break;
       case "import": document.getElementById("f-import").click(); break;
       case "wipe":
         if (confirm("Delete your whole log, your visits, your medicines and your ICE card from this phone? This can't be undone.") && confirm("Are you sure? Save a backup first if you might want it back.")) {

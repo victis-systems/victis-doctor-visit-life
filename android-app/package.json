@@ -1,7 +1,7 @@
 {
   "name": "doctor-visit-life-android",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Android wrapper for Doctor Visit Life. Copies the web app in at build time.",
   "scripts": {
     "copy-web": "node scripts/copy-web.mjs",

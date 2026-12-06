@@ -189,7 +189,8 @@
     .saved-note { margin: 6px 0 0; }
 
     /* Help */
-    details.help { border-bottom: 1px solid var(--line); }
+    details.past summary{cursor:pointer;padding:4px 0}details.past .past-qs{margin:0 0 8px;padding-left:20px}details.past .past-qs li{margin:4px 0}
+details.help { border-bottom: 1px solid var(--line); }
     details.help:last-child { border-bottom: none; }
     details.help summary { cursor: pointer; padding: 12px 2px; min-height: 48px; font-weight: 600; list-style-position: outside; }
     details.help p, details.help ol, details.help ul { margin: 0 0 12px; color: var(--soft); }
@@ -222,6 +223,7 @@
   <script src="js/core/summary.js"></script>
   <script src="js/core/ice.js"></script>
   <script src="js/core/brain.js"></script>
+  <script src="js/core/lock.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

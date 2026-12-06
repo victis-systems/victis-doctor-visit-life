@@ -6,11 +6,11 @@ WHAT YOU DO IN IT
 • Log your mood, and the medicines you took or missed. Your regular medicines are one tap.
 • Write down questions for the doctor as you think of them. They wait until you've asked them.
 • Pick what the summary covers: since your last visit, 2 weeks, 30 days, 90 days or from a date.
-• Get one page: each symptom with how many days, usual and worst, and whether it got better or worse; your mood; medicines taken and missed; your questions with tick boxes; your notes.
+• Get one page: each symptom with how many days, usual and worst, a small chart of each day, and whether it got better or worse; your mood; medicines taken and missed; your questions with tick boxes; your notes.
 • Show it on the screen at the visit, print it, save it as a PDF, or copy it as text for a patient portal.
-• After the visit, tick the questions you asked and note the answers.
+• After the visit, tick the questions you asked and write down what the doctor said. Past visits keep it, and your next page starts with it.
 • Fill in an ICE (In Case of Emergency) card: allergies, conditions, medicines, who to call. Make a lock-screen picture from it, and choose exactly which lines show there.
-• Save a backup file and keep it somewhere safe.
+• Save a backup file, locked with a password if you like, and keep it somewhere safe.
 • Easy to read: large and extra large text, a light or dark look, help on every screen, and Undo when you tap the wrong thing. Works with screen readers.
 
 NO TRACKING

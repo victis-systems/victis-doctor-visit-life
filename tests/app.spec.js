@@ -97,8 +97,37 @@ test("fits a phone screen with no sideways scrolling", async ({ page }) => {
 
 test("a backup downloads without the AI key", async ({ page }) => {
   await page.locator('nav [data-tab="more"]').click();
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save a backup" }).click()]);
+  await page.getByRole("button", { name: "Save a backup" }).click();
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save without a password" }).click()]);
   expect(dl.suggestedFilename()).toMatch(/^doctor-visit-life-backup-\d{4}-\d{2}-\d{2}\.json$/);
+});
+
+test("a locked backup needs its password to restore", async ({ page }) => {
+  await page.locator('nav [data-tab="more"]').click();
+  await page.getByRole("button", { name: "Save a backup" }).click();
+  await page.getByLabel("Password", { exact: true }).fill("secret pass");
+  await page.getByLabel("The same password again").fill("secret pass");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save it locked" }).click()]);
+  const file = await dl.path();
+  const text = require("fs").readFileSync(file, "utf8");
+  expect(text).toContain("victis-care-backup-locked");
+  await page.locator("#f-import").setInputFiles(file);
+  await page.getByLabel("Password", { exact: true }).fill("wrong one");
+  await page.getByRole("button", { name: "Open and restore" }).click();
+  await expect(page.getByText("That password doesn't open this backup.")).toBeVisible();
+  await page.getByLabel("Password", { exact: true }).fill("secret pass");
+  await page.getByRole("button", { name: "Open and restore" }).click();
+  await expect(page.getByText("Restored.")).toBeVisible();
+});
+
+test("past visits keep what the doctor said", async ({ page }) => {
+  await page.locator('nav [data-tab="visit"]').click();
+  await page.getByRole("button", { name: "The visit is done" }).click();
+  await page.getByLabel(/What the doctor said/).fill("Cut back on coffee");
+  await page.getByRole("button", { name: "Mark the visit done" }).click();
+  await expect(page.getByRole("heading", { name: "Past visits" })).toBeVisible();
+  await expect(page.locator("details.past")).toContainText("Cut back on coffee");
+  await expect(page.locator(".paper")).toContainText("Cut back on coffee");
 });
 
 test("welcome screen sets the text size and leads into the log", async ({ page }) => {

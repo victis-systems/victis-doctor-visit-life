@@ -14,7 +14,7 @@ The master copies of this file and the check live in the `victis-systems` repo. 
 - **No prebuilt binaries.** No `.jar`, `.aar`, `.so`, `.apk`, `.aab` or `.dex` files in the repo. The one exception is `gradle-wrapper.jar`, which F-Droid swaps for its own Gradle.
 - **No code from the internet at run time.** The app never loads code from a CDN (unpkg, jsDelivr, cdnjs, esm.sh and so on). Libraries come from npm or Gradle at build time and ship inside the app.
 - **Libraries from package managers.** The Android build takes libraries like jszip from npm, not from minified copies committed to the repo. A minified copy may stay for the web version only, with its project and version noted.
-- **A license.** Every app on F-Droid carries an open-source `LICENSE` file at the repo root. Life apps use **GPL-3.0**.
+- **A license.** Every app on F-Droid carries an open-source `LICENSE` file at the repo root. Life apps use **Apache-2.0**, and no GPL code goes in any app.
 - **Releases are tags.** Each release has a git tag (`v1.0.1`) and bumps `versionCode`. F-Droid builds from the tag. Aim for reproducible builds: the same tag always gives the same app.
 
 ### 2. No Google

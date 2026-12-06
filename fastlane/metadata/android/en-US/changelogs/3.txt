@@ -1,0 +1,7 @@
+1.2.0
+- Past visits: what the doctor said, what happens next and the answers to your questions, kept under the Visit tab.
+- Your next page starts with what the doctor said last time (you can turn it off).
+- A small chart for each symptom on the page, showing how bad it was each day across the period.
+- Backups can be locked with a password, so nobody else can open the file.
+- Restoring a backup asks first before it replaces what's on the phone.
+- Now Apache-2.0 licensed.

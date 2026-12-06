@@ -181,8 +181,10 @@ def check(root, name=None):
     elif life:
         with open(os.path.join(root, lic[0]), encoding="utf-8", errors="replace") as fh:
             head = fh.read(3000)
-        if not re.search(r"GNU GENERAL PUBLIC LICENSE", head) or not re.search(r"Version 3", head):
-            findings.append({"level": level, "what": "Life apps are GPL-3.0, and this LICENSE isn't", "file": lic[0], "line": 0, "text": ""})
+        if re.search(r"GNU (AFFERO |LESSER )?GENERAL PUBLIC LICENSE", head):
+            findings.append({"level": level, "what": "No GPL anywhere: Life apps are Apache-2.0, and this LICENSE is GPL", "file": lic[0], "line": 0, "text": ""})
+        elif not re.search(r"Apache License", head) or not re.search(r"Version 2\.0", head):
+            findings.append({"level": level, "what": "Life apps are Apache-2.0, and this LICENSE isn't", "file": lic[0], "line": 0, "text": ""})
 
     listing = os.path.join(root, "fastlane", "metadata", "android", "en-US")
     missing = []

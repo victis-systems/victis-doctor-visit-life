@@ -3,9 +3,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 
-for (const f of ["util", "store", "log", "summary", "ice", "brain"]) require(path.join(__dirname, "..", "js", "core", f + ".js"));
+for (const f of ["util", "store", "log", "summary", "ice", "brain", "lock"]) require(path.join(__dirname, "..", "js", "core", f + ".js"));
 const VC = globalThis.VictisCare;
-const { util: U, store: St, log: L, summary: S, ice: I, brain: B } = VC;
+const { util: U, store: St, log: L, summary: S, ice: I, brain: B, lock: K } = VC;
 
 function memStorage() {
   const m = new Map();
@@ -144,4 +144,44 @@ test("brain: sends only the input, keeps the key, and reports out of credits", a
   assert.deepEqual(JSON.parse(calls[1].opts.body), { input: { log: "L", period: "P", reason: "" } });
   next = [reply(402, { error: "out", balance: 0 })];
   await assert.rejects(b.ask("visit.summary", { log: "L" }), (err) => err.outOfCredits === true);
+});
+
+test("summary page draws a chart for each symptom and shows last visit's notes", () => {
+  const d = sample();
+  const b = S.build(d, "me", { from: "2026-11-20", to: "2026-12-04", now: new Date(2026, 11, 4) });
+  const head = b.sum.symptoms.find((x) => x.name.toLowerCase() === "headache");
+  assert.equal(head.series.length, 6);
+  assert.equal(head.series[0].day, "2026-11-21");
+  assert.equal(head.series[5].max, 8);
+  const page = S.html(b, { lastVisit: { date: "2026-11-15", doctor: "Dr. Lee", said: "Cut back on coffee", next: "Blood test" } });
+  assert.match(page, /<svg class="vc-spark"/);
+  assert.match(page, /aria-label="How bad each day it was logged: 3, 4, 5, 6, 7, 8 out of 10"/);
+  assert.match(page, /Last visit/);
+  assert.match(page, /Cut back on coffee/);
+  assert.match(page, /Blood test/);
+  assert.doesNotMatch(S.text(b), /coffee/, "the AI text never carries the doctor's notes");
+  assert.doesNotMatch(S.html(b, {}), /Last visit/);
+});
+
+test("a locked backup opens only with its password", async () => {
+  const st = St.createStore("t-lock", memStorage());
+  L.add(st.data, { kind: "note", text: "private note", at: new Date().toISOString() });
+  const plain = st.backupText("Doctor Visit Life", false);
+  assert.equal(K.checkPassword("abc"), "Use at least 6 characters.");
+  assert.equal(K.checkPassword("abcdef", "abcdeg"), "The two passwords don't match.");
+  assert.equal(K.checkPassword("abcdef", "abcdef"), "");
+  await assert.rejects(K.lock(plain, "abc", "Doctor Visit Life"), /at least 6/);
+  const locked = await K.lock(plain, "correct horse", "Doctor Visit Life");
+  assert.ok(K.isLocked(locked));
+  assert.ok(!K.isLocked(plain));
+  assert.doesNotMatch(locked, /private note/);
+  assert.equal(K.peek(locked).app, "Doctor Visit Life");
+  await assert.rejects(K.unlock(locked, "wrong password"), /doesn't open this backup/);
+  const back = await K.unlock(locked, "correct horse");
+  assert.equal(back, plain);
+  const st2 = St.createStore("t-lock2", memStorage());
+  st2.restore(back, "Doctor Visit Life");
+  assert.equal(st2.data.entries[0].text, "private note");
+  const tampered = JSON.parse(locked); tampered.data = tampered.data.slice(0, -4) + "AAAA";
+  await assert.rejects(K.unlock(JSON.stringify(tampered), "correct horse"), /doesn't open/);
 });

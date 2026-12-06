@@ -16,6 +16,27 @@
     return t === "worse" ? "worse in the second half" : t === "better" ? "better in the second half" : t === "about the same" ? "about the same throughout" : "";
   }
 
+  /**
+   * A small chart of how bad a symptom was each day it was logged, across the whole period. Plain SVG in dark grey,
+   * so it prints in black and white. 0 is the bottom line, 10 the top.
+   */
+  function spark(series, fromDay, toDay) {
+    var W = 120, H = 30, pad = 3;
+    var from = U.startOfDay(fromDay).getTime(), span = Math.max(1, Math.round((U.startOfDay(toDay).getTime() - from) / 86400000));
+    var pts = series.map(function (p) {
+      var i = Math.round((U.startOfDay(p.day).getTime() - from) / 86400000);
+      var x = pad + (W - 2 * pad) * Math.min(1, Math.max(0, i / span));
+      var y = H - pad - (H - 2 * pad) * (p.max / 10);
+      return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+    });
+    var label = "How bad each day it was logged: " + series.map(function (p) { return p.max; }).join(", ") + " out of 10";
+    var h = '<svg class="vc-spark" viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + U.esc(label) + '">' +
+      '<line x1="' + pad + '" y1="' + (H - pad) + '" x2="' + (W - pad) + '" y2="' + (H - pad) + '" stroke="#bbb" stroke-width="1"/>';
+    if (pts.length > 1) h += '<polyline fill="none" stroke="#333" stroke-width="1.5" points="' + pts.map(function (p) { return p.join(","); }).join(" ") + '"/>';
+    pts.forEach(function (p) { h += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="2" fill="#333"/>'; });
+    return h + "</svg>";
+  }
+
   function symptomLine(s, now) {
     var parts = ["logged " + U.plural(s.count, "time") + " on " + U.plural(s.days, "day")];
     parts.push("usually " + s.usual + "/10, worst " + s.worst + "/10 on " + U.fmtDate(s.worstAt, now));
@@ -78,7 +99,7 @@
   /**
    * The printable page.
    * @param {object} b from build()
-   * @param {{ name?, dob?, allergies?, conditions?, meds?: Array<{name,dose}>, visitDate?, doctor?, reason?, ai?, app? }} extra
+   * @param {{ name?, dob?, allergies?, conditions?, meds?: Array<{name,dose}>, visitDate?, doctor?, reason?, ai?, lastVisit?: {date, doctor, said, next}, app? }} extra
    */
   function html(b, extra) {
     extra = extra || {};
@@ -92,16 +113,23 @@
       "Log: " + e(U.fmtRange(b.from, b.to, now)) + " (" + U.plural(s.days, "day") + " logged)",
     ].filter(Boolean).join(" · ") + "</p></header>");
     if (extra.reason) h.push('<section><h2>Why I\'m here</h2><p>' + e(extra.reason) + "</p></section>");
+    var lv = extra.lastVisit;
+    if (lv && (lv.said || lv.next)) {
+      h.push('<section><h2>Last visit <small>(' + e(U.fmtDay(lv.date, now)) + (lv.doctor ? ", " + e(lv.doctor) : "") + ")</small></h2>" +
+        (lv.said ? "<p><b>The doctor said:</b> " + e(lv.said) + "</p>" : "") +
+        (lv.next ? "<p><b>Next steps:</b> " + e(lv.next) + "</p>" : "") + "</section>");
+    }
     if (extra.ai) {
       h.push('<section class="vc-ai"><h2>Summary <small>(written by AI from my log; check it against the details below)</small></h2>' +
         extra.ai.split(/\n+/).map(function (l) { return "<p>" + e(l) + "</p>"; }).join("") + "</section>");
     }
     h.push("<section><h2>Symptoms</h2>");
     if (s.symptoms.length) {
-      h.push('<table><thead><tr><th>Symptom</th><th>Days</th><th>Usual</th><th>Worst</th><th>Trend</th></tr></thead><tbody>');
+      h.push('<table><thead><tr><th>Symptom</th><th>Days</th><th>Usual</th><th>Worst</th><th>Over the period</th></tr></thead><tbody>');
       s.symptoms.forEach(function (x) {
         h.push("<tr><td>" + e(x.name) + "</td><td>" + x.days + "</td><td>" + x.usual + "/10</td><td>" + x.worst + "/10 (" +
-          e(U.fmtDate(x.worstAt, now)) + ")</td><td>" + e(x.trend || "") + "</td></tr>");
+          e(U.fmtDate(x.worstAt, now)) + ")</td><td>" + (x.series && x.series.length ? spark(x.series, b.from, b.to) : "") +
+          (x.trend ? '<div class="vc-trend">' + e(x.trend) + "</div>" : "") + "</td></tr>");
       });
       h.push("</tbody></table>");
       var sn = [];
@@ -146,6 +174,7 @@
     ".vc-summary p{margin:4px 0}.vc-summary ul{margin:4px 0;padding-left:20px}.vc-summary .vc-qs{list-style:none;padding-left:4px}" +
     ".vc-summary table{border-collapse:collapse;width:100%;font-size:13px}.vc-summary th,.vc-summary td{text-align:left;border-bottom:1px solid #e3e3e3;padding:3px 6px 3px 0}" +
     ".vc-summary .vc-who{font-size:16px;font-weight:600}.vc-summary .vc-meta{color:#444}.vc-summary .vc-ai{background:#f3f6fa;padding:4px 10px;border-radius:6px}" +
+    ".vc-summary .vc-spark{display:block;max-width:100%;height:auto}.vc-summary .vc-trend{font-size:11px;color:#444}" +
     ".vc-summary .vc-notes{color:#333;font-size:13px}.vc-summary footer{margin-top:14px;color:#666;font-size:11px}" +
     "@media print{.vc-summary{padding:0}@page{margin:14mm}}";
 
@@ -155,5 +184,5 @@
       "</style></head><body>" + html(b, extra) + "</body></html>";
   }
 
-  VC.summary = { build: build, text: text, html: html, documentHtml: documentHtml, CSS: CSS };
+  VC.summary = { build: build, text: text, html: html, documentHtml: documentHtml, CSS: CSS, spark: spark };
 })(typeof window !== "undefined" ? window : globalThis);

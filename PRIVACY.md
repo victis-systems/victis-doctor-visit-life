@@ -4,7 +4,7 @@ Doctor Visit Life keeps your health notes on your phone.
 
 ## What stays on your phone
 
-Everything you put in the app: symptoms, mood, medicines, questions, notes, your visits and your ICE card. It's kept in the app's own storage. Victis can't see it. There's no account, no ads, no analytics and no crash reporting. Android's own backup is turned off for this app, so your notes aren't copied to a cloud account; save a backup file yourself if you want one.
+Everything you put in the app: symptoms, mood, medicines, questions, notes, your visits and your ICE card. It's kept in the app's own storage. Victis can't see it. There's no account, no ads, no analytics and no crash reporting. Android's own backup is turned off for this app, so your notes aren't copied to a cloud account; save a backup file yourself if you want one. You can lock it with a password; the app encrypts it on the phone, and the password is never stored or sent anywhere, so nobody can open the file without it, and nobody can reset it.
 
 ## The one thing that can leave your phone
 
