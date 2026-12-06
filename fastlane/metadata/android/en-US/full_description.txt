@@ -23,9 +23,9 @@ Logging, the summary, printing, the ICE card and backups never use the internet.
 
 NON-FREE NETWORK SERVICES
 
-One optional feature uses the internet: "Write it up with AI" on the Visit tab. It is paid with AI blocks; everything else is free and works without it.
+One optional feature uses the internet: "Write it up with AI" on the Visit tab. It is paid with AI blocks you buy, with no free AI uses; everything else is free and works without it.
 • What goes to the server, only after you tap Send: the plain summary of your log that the app shows you on that screen first (symptoms, mood, medicines taken or missed, your questions and notes, the dates covered) and your reason for the visit if you typed one. Your name, birth date, contacts, doctor and ICE card are never sent. The app also sends a random AI key so the server can count your AI blocks; it isn't tied to your name or email.
-• Where it goes: the Victis AI server (systems-api.victis.systems), which is not open source. It passes the text to the Anthropic API to write the reply; the Victis server doesn't keep the text.
+• Where it goes: the Victis AI server (systems-api.victis.systems), which is not open source. It passes the text to the Anthropic API to write the reply; the Victis server doesn't keep the text, and nothing from your log is used to teach or improve the AI.
 • What comes back: a short summary in your words and suggested questions for your doctor. It never diagnoses, names causes or suggests treatment.
 Victis built and tuned this server over a year and a half, which is why it isn't free to run.
 

@@ -8,11 +8,11 @@ Everything you put in the app: symptoms, mood, medicines, questions, notes, your
 
 ## The one thing that can leave your phone
 
-"Write it up with AI" on the Visit tab is optional and paid with AI blocks. It only runs when you tap Send, on a screen that shows every word that will go:
+"Write it up with AI" on the Visit tab is optional and paid with AI blocks you buy. There are no free AI uses in this app. It only runs when you tap Send, on a screen that shows every word that will go:
 
 - **Sent:** the plain summary of your log for the dates you picked (symptoms, mood, medicines taken or missed, your questions and notes) and your reason for the visit if you typed one. A random AI key goes with it so the server can count your AI blocks. The key isn't tied to your name or email.
 - **Never sent:** your name, birth date, contacts, doctor, ICE card, or anything outside the dates you picked.
-- **Where:** the Victis AI server at `systems-api.victis.systems`, which passes the text to the Anthropic API to write the reply. The Victis server doesn't store the text. It keeps only your AI key, its balance and how many requests it made, so it can charge blocks and stop abuse.
+- **Where:** the Victis AI server at `systems-api.victis.systems`, which passes the text to the Anthropic API to write the reply. The Victis server doesn't store the text, and nothing from your log is used to teach or improve the AI. It keeps only your AI key and its balance, so it can charge blocks, and the safety limits that stop abuse.
 - **What comes back:** a short summary in your words and suggested questions for your doctor.
 
 You can remove your AI key from the phone and the server on the More tab.
