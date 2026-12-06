@@ -15,7 +15,7 @@ WHAT YOU DO IN IT
 
 NO TRACKING
 
-There's no account, no ads and no analytics. Your log, your visits and your ICE card stay on your phone. Victis can't see them.
+There's no account, no ads and no analytics. Your log, your visits and your ICE card stay on your phone. Victis can't see them. After Delete everything, an undo copy stays on this phone only, for 30 days; you can clear it under More.
 
 WORKS WITHOUT INTERNET
 
