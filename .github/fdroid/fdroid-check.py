@@ -25,8 +25,8 @@ the LICENSE and listing as notes too. Every other rule still applies to it: no G
 A Life app is a repo whose name ends in "-life". Life apps keep every byte on the phone, so the internet
 permission is FIX there, not NOTE. The one exception is a Life app with an AI block: a
 .github/fdroid/ai-blocks file (one line naming what goes online) makes its internet permission a NOTE,
-and then its F-Droid description must carry the Non-Free Network disclosure (a "NON-FREE NETWORK" section),
-or that is FIX. Google sign-in is FIX in every app: no Google at all.
+and then its F-Droid description must carry the Non-Free Network disclosure (a "NON-FREE NETWORK" section) and
+name the Anthropic API, or that is FIX. Google sign-in is FIX in every app: no Google at all.
 
 With --baseline (the workflow passes the pull request's base commit), a FIX that is already on the base
 branch is listed as "already on main" and doesn't fail the check. So a pull request fails only on problems
@@ -211,6 +211,9 @@ def check(root, name=None):
                 text = fh.read()
         if not re.search(r"non-free network", text, re.I):
             findings.append({"level": "FIX", "what": "AI block declared (.github/fdroid/ai-blocks) but full_description.txt has no NON-FREE NETWORK section saying what goes to the server and what comes back",
+                             "file": "fastlane/metadata/android/en-US/full_description.txt", "line": 0, "text": ""})
+        if not re.search(r"Anthropic API", text, re.I):
+            findings.append({"level": "FIX", "what": "AI block declared (.github/fdroid/ai-blocks) but full_description.txt doesn't name the Anthropic API (F-DROID.md rule 4)",
                              "file": "fastlane/metadata/android/en-US/full_description.txt", "line": 0, "text": ""})
 
     return {"repo": name, "life_app": life, "android": has_android, "published": published, "files": files, "findings": findings}
