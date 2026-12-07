@@ -174,12 +174,14 @@
   // ---- Render -----------------------------------------------------------------------------------------------
   var TAB_NAMES = { log: "Log", visit: "Visit", ice: "ICE card", more: "More" };
   function welcomed() { return !!data().settings.welcomed; }
+  // The first screen (the welcome, then Log) ends with this plain link. The phone's browser opens it; nothing is fetched.
+  var CREATED_BY = '<p class="made-by"><a href="https://victis.systems" target="_blank" rel="noopener noreferrer">Created by Victis Systems</a></p>';
   function render() {
     var app = document.getElementById("app");
     var hadSheet = !document.getElementById("sheet").hidden;
     applyLook();
     if (!welcomed()) {
-      app.innerHTML = viewWelcome();
+      app.innerHTML = viewWelcome() + CREATED_BY;
       document.getElementById("nav").hidden = true;
       document.title = "Welcome · " + APP;
     } else if (ui.show) {
@@ -192,7 +194,7 @@
       document.title = "Prepare my visit · " + APP;
     } else {
       document.getElementById("nav").hidden = false;
-      app.innerHTML = ui.tab === "visit" ? viewVisit() : ui.tab === "ice" ? viewIce() : ui.tab === "more" ? viewMore() : viewLog();
+      app.innerHTML = ui.tab === "visit" ? viewVisit() : ui.tab === "ice" ? viewIce() : ui.tab === "more" ? viewMore() : viewLog() + CREATED_BY;
       document.title = TAB_NAMES[ui.tab] + " · " + APP;
     }
     document.querySelectorAll("#nav button").forEach(function (b) {
