@@ -21,7 +21,11 @@ There's no account, no ads and no analytics. Your log, your visits and your ICE 
 
 WORKS WITHOUT INTERNET
 
-Nothing in the app uses the internet: logging, the visit report, printing, the ICE card and backups all work offline. The report is written on your phone in plain code, with no AI and no server. The app doesn't even ask for the internet permission.
+Logging, the visit report, printing, the ICE card and backups all work offline. The report is written on your phone in plain code, with no AI and no server. The internet permission is optional and is only ever used to send a bug report you write. Nothing else in the app goes online, and your data stays on your phone.
+
+NON-FREE NETWORK SERVICES
+
+Report a bug sends your words, the app version and the Android version to the Victis bug intake (bugs.victis.systems), only when you tap Send. A report written with no connection waits on the phone and goes when it's back online. The intake is not open source; it removes email addresses, links and long numbers and doesn't keep who sent it. Nothing else in the app goes online.
 
 WHAT MAKES IT DIFFERENT
 

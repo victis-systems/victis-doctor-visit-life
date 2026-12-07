@@ -8,6 +8,6 @@ Log symptoms, mood, medicines and questions as they happen, answer a few short q
 - **ICE card**: allergies, conditions, medicines and who to call. Make a lock-screen picture and choose which lines show.
 - **Easy to use**: a welcome screen, help on every screen, large and extra large text, light or dark, Undo, and screen reader labels.
 
-It's a Victis Life app: Android first, built for F-Droid, Apache-2.0. See [BUILD.md](BUILD.md) to build it and [PRIVACY.md](PRIVACY.md). Nothing leaves the phone: the report is written on the phone in plain code, with no AI and no internet.
+It's a Victis Life app: Android first, built for F-Droid, Apache-2.0. See [BUILD.md](BUILD.md) to build it and [PRIVACY.md](PRIVACY.md). Nothing leaves the phone: the report is written on the phone in plain code, with no AI and no internet. The internet permission is optional and is only ever used to send a bug report you write.
 
 This app records what you note. The report only says what you wrote and logged. It isn't a diagnosis and it doesn't give medical advice.

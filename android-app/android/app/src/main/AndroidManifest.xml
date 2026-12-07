@@ -3,15 +3,20 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-      No internet. Everything the app shows is inside the app, and the visit report
-      is written on the phone in plain code. Links (videos, the donation page) open
-      in the phone's own browser. The INTERNET line below strips it if a library
-      ever tries to add it back.
+      Internet is used only to send a bug report the person writes (Report a bug
+      on More, and only when they tap Send): their words, the app version and the
+      Android version go to the Victis bug intake at https://bugs.victis.systems/report.
+      Nothing else in the app goes online. Everything the app shows is inside the
+      app, and the visit report is written on the phone in plain code. Links
+      (videos, the donation page) open in the phone's own browser.
+      Derek, 2026-12-07: "add the internet permission and say internet
+      permission is optional for all these apps. It only is ever needed for
+      you to send us a bug report".
 
-      The only permission is SET_WALLPAPER ("normal", no prompt): "Set as my lock
+      The only other permission is SET_WALLPAPER ("normal", no prompt): "Set as my lock
       screen" puts the ICE card picture on the lock screen, only when the person taps it.
     -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
 
     <application

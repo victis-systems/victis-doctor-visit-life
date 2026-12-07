@@ -4,7 +4,8 @@
  * Tabs: Log (symptoms, mood, medicines, questions, notes), Visit ("Prepare my visit", a form one question per
  * screen, and the one-page report: show it, print it, copy it), ICE card (emergency info and the lock-screen
  * picture), More (medicines, look, help, backup, learn).
- * Everything lives on the phone in localStorage. The app makes no network calls at all.
+ * Everything lives on the phone in localStorage. The only network call is Report a bug on More
+ * (js/victis-report-bug.js), only when the person taps Send.
  */
 (function () {
   "use strict";
@@ -525,7 +526,7 @@
       '<p class="small">Light or dark</p>' + choiceChips("Light or dark", THEMES, s.theme || "dark") + "</div>";
 
     h += '<h2>Help</h2><div class="card">' + helpList("") +
-      '<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="welcome-again">Show the welcome again</button></div></div>';
+      '<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="welcome-again">Show the welcome again</button><button class="btn ghost" data-act="report-bug">Report a bug</button></div></div>';
 
     var hasData = data().entries.length > 0;
     h += '<h2>Backup</h2><div class="card"><p class="small" style="margin-top:0">Your log, visits and ICE card live only on this phone. Save a backup now and then and keep it somewhere safe. The backup holds health notes, so treat it like a medical record.</p>' +
@@ -545,7 +546,8 @@
 
     h += '<h2>About</h2><div class="card small">' +
       '<p style="margin-top:0">' + APP + " " + VERSION + " is a free Victis app. No account, no ads, no tracking.</p>" +
-      "<p>Your log, your visits and your ICE card stay on this phone. The app never uses the internet: your report is written on the phone, in plain code, from your answers and your log. Nothing is sent anywhere.</p>" +
+      "<p>Your log, your visits and your ICE card stay on this phone. Your report is written on the phone, in plain code, from your answers and your log. Nothing from it is sent anywhere.</p>" +
+      "<p>The internet permission is optional and is only ever used to send a bug report you write. Nothing else in the app goes online, and your data stays on your phone. Report a bug, under Help, sends your words, the app version and the Android version to the Victis bug intake (bugs.victis.systems), only when you tap Send. A report written with no connection waits on the phone and goes when it's back online.</p>" +
       "<p>This app records what you note. It isn't a diagnosis and it doesn't give medical advice. In an emergency, call your local emergency number.</p>" +
       '<p><a href="https://github.com/victis-systems/victis-doctor-visit-life" target="_blank" rel="noopener noreferrer">Source code</a> (Apache-2.0)</p></div>';
 
@@ -986,6 +988,7 @@
         break;
       }
       case "welcome-again": data().settings.welcomed = false; save(); render(); window.scrollTo(0, 0); break;
+      case "report-bug": if (window.VictisReportBug) window.VictisReportBug.open(); break;
       case "older": ui.logDays += 30; render(); break;
       case "show": ui.show = true; render(); window.scrollTo(0, 0); break;
       case "show-close": ui.show = false; render(); break;
@@ -1099,13 +1102,15 @@
   // Android back: close the top layer first.
   window.doctorVisitBack = function () {
     if (!document.getElementById("toast").hidden) hideToast();
+    // The Report a bug screen sits on top of everything: Back closes it first (it closes on Escape).
+    if (document.querySelector(".vrb-back")) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); return true; }
     if (ui.sheet) { closeSheet(); return true; }
     if (ui.show) { ui.show = false; render(); return true; }
     if (ui.prep != null) { if (ui.prep > 0) prepGo(ui.prep - 1); else prepClose(); return true; }
     if (ui.tab !== "log") { ui.tab = "log"; render(); return true; }
     return false;
   };
-  window.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && (ui.sheet || ui.show || ui.prep != null)) window.doctorVisitBack(); });
+  window.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && !ev.defaultPrevented && (ui.sheet || ui.show || ui.prep != null)) window.doctorVisitBack(); });
 
   // The preview uses the same styles as the printed page, so what you see is what prints.
   var pageStyle = document.createElement("style");
@@ -1121,4 +1126,6 @@
   // Write the tidied data back once, so anything older versions kept (like the old AI key) is gone from the phone.
   store.save();
   render();
+  // Report a bug (More, under Help): sends only on Send; one written offline waits on the phone and goes when it's back online.
+  if (window.VictisReportBug) window.VictisReportBug.init({ app: "victis-doctor-visit-life", name: APP, version: VERSION });
 })();

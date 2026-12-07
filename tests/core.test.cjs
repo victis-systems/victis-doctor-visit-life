@@ -373,7 +373,7 @@ test("report: a saved form is tidied (only known answers, as text, not too long)
   assert.equal(R.sentence("concern", "Is this normal?"), "I'm here about is this normal?");
 });
 
-test("nothing in the app can reach the internet (no fetch, XHR, WebSocket or beacon)", () => {
+test("nothing in the app can reach the internet but Report a bug (no fetch, XHR, WebSocket or beacon)", () => {
   const root = path.join(__dirname, "..");
   const files = ["index.html", "android-app/web-extra/victis-android.js"];
   const walk = (dir) => fs.readdirSync(path.join(root, dir)).forEach((f) => {
@@ -382,7 +382,11 @@ test("nothing in the app can reach the internet (no fetch, XHR, WebSocket or bea
   });
   walk("js");
   const NET = /\bfetch\s*\(|XMLHttpRequest|\bWebSocket\b|EventSource|sendBeacon|navigator\.connection|https?:\/\/[^"'\s)]*\/api\b|systems-api|victis\.systems\/api/;
+  // The Report a bug kit (an unchanged copy of the shared kit) is the one thing that goes online, and only to the bug intake.
+  const kit = fs.readFileSync(path.join(root, "js", "victis-report-bug.js"), "utf8");
+  assert.deepEqual([...new Set(kit.match(/https?:\/\/[a-z0-9.-]+/gi))], ["https://bugs.victis.systems"]);
   for (const f of files) {
+    if (f.replace(/\\/g, "/") === "js/victis-report-bug.js") continue;
     const text = fs.readFileSync(path.join(root, f), "utf8");
     text.split("\n").forEach((line, i) => {
       // The Android glue reads the page's own blob: links with fetch() to save files; nothing else.
@@ -392,6 +396,8 @@ test("nothing in the app can reach the internet (no fetch, XHR, WebSocket or bea
   }
   assert.ok(!fs.existsSync(path.join(root, "js", "core", "brain.js")), "the AI block's code is gone");
   const manifest = fs.readFileSync(path.join(root, "android-app/android/app/src/main/AndroidManifest.xml"), "utf8");
-  assert.match(manifest, /android\.permission\.INTERNET" tools:node="remove"/);
-  assert.doesNotMatch(fs.readFileSync(path.join(root, "android-app/allowed-permissions.txt"), "utf8"), /INTERNET/);
+  // Internet stays only for Report a bug.
+  assert.match(manifest, /<uses-permission android:name="android\.permission\.INTERNET" \/>/);
+  assert.match(manifest, /only to send a bug report/);
+  assert.match(fs.readFileSync(path.join(root, "android-app/allowed-permissions.txt"), "utf8"), /^android\.permission\.INTERNET\r?$/m);
 });

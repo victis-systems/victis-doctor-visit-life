@@ -1,1 +1,2 @@
+android.permission.INTERNET
 android.permission.SET_WALLPAPER
