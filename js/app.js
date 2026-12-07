@@ -4,7 +4,7 @@
  * Tabs: Log (symptoms, mood, medicines, questions, notes), Visit (the one-page summary, show it, print it, the
  * optional AI write-up), ICE card (emergency info and the lock-screen picture), More (AI blocks, backup, learn).
  * Everything lives on the phone in localStorage. The only network calls are the AI block's, after a tap that shows
- * exactly what will be sent.
+ * exactly what will be sent, and Report a bug on More (js/victis-report-bug.js), only when the person taps Send.
  */
 (function () {
   "use strict";
@@ -459,7 +459,7 @@
       '<p class="small">Light or dark</p>' + choiceChips("Light or dark", THEMES, s.theme || "dark") + "</div>";
 
     h += '<h2>Help</h2><div class="card">' + helpList("") +
-      '<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="welcome-again">Show the welcome again</button></div></div>';
+      '<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="welcome-again">Show the welcome again</button><button class="btn ghost" data-act="report-bug">Report a bug</button></div></div>';
 
     h += '<h2>AI blocks</h2><div class="card">' +
       '<p class="small" style="margin-top:0">Everything in this app works without the internet. The one paid part is the AI write-up on the Visit tab, which uses AI blocks.</p>' +
@@ -488,7 +488,8 @@
 
     h += '<h2>About</h2><div class="card small">' +
       '<p style="margin-top:0">' + APP + " " + VERSION + " is a free Victis app. No account, no ads, no tracking.</p>" +
-      "<p>Your log, your visits and your ICE card stay on this phone. Nothing is sent anywhere unless you tap the AI write-up and then Send. That sends only the summary of your log shown on that screen (no name, birth date, contacts or doctor) to the Victis AI server, which uses the Anthropic API to write the reply. It isn't stored there.</p>" +
+      "<p>Your log, your visits and your ICE card stay on this phone. Nothing is sent anywhere unless you tap Send on the AI write-up or on Report a bug. The AI write-up sends only the summary of your log shown on that screen (no name, birth date, contacts or doctor) to the Victis AI server, which uses the Anthropic API to write the reply. It isn't stored there.</p>" +
+      "<p>Report a bug, under Help, sends your words, the app version and the Android version to the Victis bug intake (bugs.victis.systems), only when you tap Send. A report written with no connection waits on the phone and goes when it's back online.</p>" +
       "<p>This app records what you note. It isn't a diagnosis and it doesn't give medical advice. In an emergency, call your local emergency number.</p>" +
       '<p><a href="https://github.com/victis-systems/victis-doctor-visit-life" target="_blank" rel="noopener noreferrer">Source code</a> (Apache-2.0)</p></div>';
 
@@ -963,6 +964,7 @@
         break;
       }
       case "welcome-again": data().settings.welcomed = false; save(); render(); window.scrollTo(0, 0); break;
+      case "report-bug": if (window.VictisReportBug) window.VictisReportBug.open(); break;
       case "older": ui.logDays += 30; render(); break;
       case "show": ui.show = true; render(); window.scrollTo(0, 0); break;
       case "show-close": ui.show = false; render(); break;
@@ -1076,12 +1078,14 @@
   // Android back: close the top layer first.
   window.doctorVisitBack = function () {
     if (!document.getElementById("toast").hidden) hideToast();
+    // The Report a bug screen sits on top of everything: Back closes it first (it closes on Escape).
+    if (document.querySelector(".vrb-back")) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); return true; }
     if (ui.sheet) { closeSheet(); return true; }
     if (ui.show) { ui.show = false; render(); return true; }
     if (ui.tab !== "log") { ui.tab = "log"; render(); return true; }
     return false;
   };
-  window.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && (ui.sheet || ui.show)) window.doctorVisitBack(); });
+  window.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && !ev.defaultPrevented && (ui.sheet || ui.show)) window.doctorVisitBack(); });
 
   // The preview uses the same styles as the printed page, so what you see is what prints.
   var pageStyle = document.createElement("style");
@@ -1095,4 +1099,6 @@
   }
 
   render();
+  // Report a bug (More, under Help): sends only on Send; one written offline waits on the phone and goes when it's back online.
+  if (window.VictisReportBug) window.VictisReportBug.init({ app: "victis-doctor-visit-life", name: APP, version: VERSION });
 })();

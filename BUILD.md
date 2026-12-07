@@ -7,7 +7,7 @@ The Android app lives in `android-app/`. It wraps the web app (`index.html` and 
 | App ID (package name) | `systems.victis.doctorvisitlife` |
 | Target and compile SDK | Android 16 (API 36) |
 | Minimum Android version | 7.0 (API 24) |
-| Permissions | `INTERNET` (the optional AI write-up only), `SET_WALLPAPER` (the ICE lock-screen picture, only on tap) |
+| Permissions | `INTERNET` (the optional AI write-up and Report a bug only), `SET_WALLPAPER` (the ICE lock-screen picture, only on tap) |
 
 ## What you need
 

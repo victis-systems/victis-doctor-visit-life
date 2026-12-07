@@ -6,7 +6,7 @@ Doctor Visit Life keeps your health notes on your phone.
 
 Everything you put in the app: symptoms, mood, medicines, questions, notes, your visits and your ICE card. It's kept in the app's own storage. Victis can't see it. There's no account, no ads, no analytics and no crash reporting. Android's own backup is turned off for this app, so your notes aren't copied to a cloud account; save a backup file yourself if you want one. You can lock it with a password; the app encrypts it on the phone, and the password is never stored or sent anywhere, so nobody can open the file without it, and nobody can reset it.
 
-## The one thing that can leave your phone
+## The AI write-up: what can leave your phone
 
 "Write it up with AI" on the Visit tab is optional and paid with AI blocks you buy. There are no free AI uses in this app. It only runs when you tap Send, on a screen that shows every word that will go:
 
@@ -17,9 +17,13 @@ Everything you put in the app: symptoms, mood, medicines, questions, notes, your
 
 You can remove your AI key from the phone and the server on the More tab.
 
+## Report a bug
+
+"Report a bug" on the More tab, under Help, shows exactly what will be sent before you send it. Report a bug sends your words, the app version and the Android version to the Victis bug intake (`bugs.victis.systems`), only when you tap Send. A report written with no connection waits on the phone and goes when it's back online. No name, email, health notes or anything else from your log goes with it. The intake removes email addresses, links and long numbers from the words, doesn't keep who sent it, and passes the report on to the people who fix the app.
+
 ## Permissions
 
-- **Internet**: only for the AI write-up above.
+- **Internet**: only for the AI write-up and Report a bug above.
 - **Set wallpaper**: only when you tap "Set as my lock screen" for the ICE card picture.
 
 ## The lock screen
