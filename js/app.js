@@ -516,6 +516,11 @@
     c.width = sz.w;
     c.height = sz.h;
     var r = I.drawLockScreen(c, I.get(data(), me()));
+    if (!drawLockPreview.fontsAsked && document.fonts && document.fonts.load) {
+      // The picture is drawn in Inter (bundled in fonts/). A canvas can't wait for a font, so load its weights and draw again.
+      drawLockPreview.fontsAsked = true;
+      Promise.all(["500", "600", "700"].map(function (w) { return document.fonts.load(w + " 16px Inter"); })).then(drawLockPreview, function () {});
+    }
     var fit = document.getElementById("lock-fit");
     if (fit) fit.textContent = r.shown < r.total ? "Only the first " + r.shown + " of " + r.total + " lines fit. Untick some in the card, or shorten them." : "";
   }
