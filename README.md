@@ -11,3 +11,5 @@ Log symptoms, mood, medicines and questions as they happen, then show or print o
 It's a Victis Life app: Android first, built for F-Droid, Apache-2.0. See [BUILD.md](BUILD.md) to build it and [PRIVACY.md](PRIVACY.md) for what leaves the phone (only the AI write-up, only when you tap Send).
 
 This app records what you note. It isn't a diagnosis and it doesn't give medical advice.
+
+Note: possible F-Droid upload.
