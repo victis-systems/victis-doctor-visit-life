@@ -3,7 +3,7 @@
   "private": true,
   "description": "Tests for Doctor Visit Life. Not part of the app; nothing here ships.",
   "scripts": {
-    "test": "node --test tests/core.test.cjs",
+    "test": "node --test tests/core.test.cjs && TZ=America/Los_Angeles node --test tests/core.test.cjs && TZ=Pacific/Auckland node --test tests/core.test.cjs",
     "test:browser": "playwright test"
   },
   "devDependencies": {

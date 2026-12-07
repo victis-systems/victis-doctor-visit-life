@@ -10,7 +10,7 @@
   "use strict";
   var VC = window.VictisCare, U = VC.util, L = VC.log, S = VC.summary, I = VC.ice, K = VC.lock;
   var APP = "Doctor Visit Life";
-  var VERSION = "1.2.0";
+  var VERSION = "1.2.1";
   var store = VC.store.createStore("victis-doctor-visit-life");
   var brain = VC.brain.create({ get settings() { return store.data.settings; } }, save);
 

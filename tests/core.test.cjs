@@ -185,3 +185,18 @@ test("a locked backup opens only with its password", async () => {
   const tampered = JSON.parse(locked); tampered.data = tampered.data.slice(0, -4) + "AAAA";
   await assert.rejects(K.unlock(JSON.stringify(tampered), "correct horse"), /doesn't open/);
 });
+
+test("a plain date is that day wherever the phone is (no day-early dates west of London)", () => {
+  assert.equal(U.dayKey("2026-12-04"), "2026-12-04");
+  assert.equal(U.fmtDay("2026-12-04", new Date(2026, 11, 1)), "Fri, Dec 4");
+  assert.equal(U.fmtRange("2026-11-20", "2026-12-04", new Date(2026, 11, 1)), "Nov 20 to Dec 4");
+  assert.equal(U.dayKey(U.addDays("2026-12-31", 1)), "2027-01-01");
+  const d = St.blank();
+  L.add(d, { kind: "symptom", name: "Cough", severity: 4, at: new Date(2026, 11, 4, 23, 30).toISOString() });
+  const b = S.build(d, "me", { from: "2026-12-01", to: "2026-12-04", now: new Date(2026, 11, 5) });
+  assert.equal(b.sum.symptoms[0].series[0].day, "2026-12-04", "a late-evening entry stays on its own day");
+  const page = S.html(b, { visitDate: "2026-12-08", lastVisit: { date: "2026-11-15", said: "x" } });
+  assert.match(page, /Visit: Tue, Dec 8/);
+  assert.match(page, /Dec 1 to Dec 4/);
+  assert.match(page, /Sun, Nov 15/);
+});

@@ -11,8 +11,18 @@
 
   function pad(n) { return (n < 10 ? "0" : "") + n; }
 
-  /** A Date from an ISO string or a Date. */
-  function toDate(v) { return v instanceof Date ? new Date(v.getTime()) : new Date(v); }
+  /**
+   * A Date from an ISO string, a "YYYY-MM-DD" day or a Date. A bare day is that day in the phone's own time zone:
+   * new Date("2026-12-04") would be midnight UTC, which is still Dec 3 anywhere west of London.
+   */
+  function toDate(v) {
+    if (v instanceof Date) return new Date(v.getTime());
+    if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) {
+      var p = v.split("-");
+      return new Date(+p[0], +p[1] - 1, +p[2]);
+    }
+    return new Date(v);
+  }
 
   /** The local calendar day as "YYYY-MM-DD". */
   function dayKey(v) {
