@@ -53,22 +53,146 @@ test("logs a symptom, a mood, a medicine and a question", async ({ page }) => {
   await expect(page.locator(".entry", { hasText: "Headache · 7/10" })).toBeVisible();
 });
 
-test("the visit summary shows, prints and is checked before anything is sent", async ({ page }) => {
+test("Prepare my visit writes the report from the answers, one question per screen", async ({ page }) => {
   await page.getByRole("button", { name: /Symptom/ }).first().click();
   await page.locator("#s-name").fill("Back pain");
   await page.getByRole("button", { name: "Save" }).click();
   await page.locator('nav [data-tab="visit"]').click();
-  await page.locator("#v-reason").fill("My back hurts");
-  await expect(page.locator(".paper")).toContainText("Back pain");
-  await expect(page.locator(".paper")).toContainText("My back hurts");
-  await page.getByRole("button", { name: "See what gets sent" }).click();
-  await expect(page.locator("pre.sent")).toContainText("Back pain");
-  await expect(page.locator("pre.sent")).toContainText("My back hurts");
-  await page.getByRole("button", { name: "Cancel" }).click();
-  await page.getByRole("button", { name: "Show at the visit" }).click();
-  await expect(page.locator(".paper.show")).toContainText("Visit summary");
-  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Prepare my visit" }).click();
+  await expect(page.locator("nav")).toBeHidden();
+  await expect(page.getByRole("heading", { name: "What do you most want help with?" })).toBeVisible();
+  await expect(page.locator("#prep-count")).toHaveText("Question 1 of 11");
+  await page.getByLabel("I'm here about …").fill("my back, which hurts when I bend");
+  await expect(page.locator("#prep-sentence")).toHaveText("I'm here about my back, which hurts when I bend.");
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("heading", { name: "When did it start?" })).toBeVisible();
+  // Filled in from the log, and it can be changed.
+  await expect(page.getByLabel("It started …")).toHaveValue(/the first day I logged it/);
+  await page.getByLabel("It started …").fill("after I moved house");
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByLabel("It happens …")).toHaveValue(/^on 1 of the 30 days from /);
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(page.getByLabel("It started …")).toHaveValue("after I moved house");
+  // Skipping the rest is fine: Next with nothing typed.
+  for (let i = 0; i < 9; i++) await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("heading", { name: "Your questions" })).toBeVisible();
+  await page.getByRole("button", { name: "Add a question" }).click();
+  await page.locator("#s-text").fill("Should I see someone else about it?");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.locator(".entry", { hasText: "Should I see someone else about it?" })).toBeVisible();
+  await page.getByRole("button", { name: "See my report" }).click();
   await expect(page.locator("nav")).toBeVisible();
+  const paper = page.locator(".paper");
+  await expect(paper).toContainText("In my words");
+  await expect(paper).toContainText("I'm here about my back, which hurts when I bend. It started after I moved house.");
+  await expect(paper).toContainText("Back pain");
+  await expect(paper).toContainText("Should I see someone else about it?");
+  await expect(paper).not.toContainText("undefined");
+  // The same report shows full screen, and saves as a file.
+  await page.getByRole("button", { name: "Show at the visit" }).click();
+  await expect(page.locator(".paper.show")).toContainText("My visit report");
+  await expect(page.locator(".paper.show")).toContainText("I'm here about my back");
+  await page.getByRole("button", { name: "Done" }).click();
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save the page as a file" }).click()]);
+  const html = require("fs").readFileSync(await dl.path(), "utf8");
+  expect(html).toContain("It started after I moved house.");
+  // Answers are kept on the phone.
+  await page.reload();
+  await page.locator('nav [data-tab="visit"]').click();
+  await expect(page.locator(".paper")).toContainText("It started after I moved house.");
+});
+
+test("medicines, missed doses and allergies come from the log and the ICE card", async ({ page }) => {
+  await page.locator('nav [data-tab="ice"]').click();
+  await page.getByRole("button", { name: "Fill in the card" }).click();
+  await page.locator("#i-name").fill("Pat Example");
+  await page.locator("#i-allergies").fill("Penicillin");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.locator('nav [data-tab="log"]').click();
+  await page.getByRole("button", { name: /Medicine/ }).first().click();
+  await page.locator("#s-name").fill("Testamine");
+  await page.locator("#s-dose").fill("10 mg");
+  await page.locator("#s-missed").check();
+  await page.locator("#s-keep").check();
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.locator('nav [data-tab="visit"]').click();
+  await page.getByRole("button", { name: "Prepare my visit" }).click();
+  for (let i = 0; i < 6; i++) await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("heading", { name: "Your medicines" })).toBeVisible();
+  await expect(page.getByLabel("I take …")).toHaveValue("Testamine 10 mg");
+  await expect(page.getByLabel("I missed …")).toHaveValue(/^Testamine 10 mg on /);
+  await page.getByLabel("I missed …").fill("");
+  await expect(page.locator("#prep-sentence")).toHaveText("I take Testamine 10 mg.");
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("button", { name: "Use what's in my log" }).click();
+  await expect(page.getByLabel("I missed …")).toHaveValue(/^Testamine 10 mg on /);
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByLabel("I'm allergic to …")).toHaveValue("Penicillin");
+  await page.getByRole("button", { name: "Close" }).click();
+  const paper = page.locator(".paper");
+  await expect(paper).toContainText("I take Testamine 10 mg. I missed Testamine 10 mg on ");
+  await expect(paper).toContainText("I'm allergic to Penicillin.");
+  await expect(paper).toContainText("Pat Example");
+  await page.locator('[data-visitbox="showName"]').uncheck();
+  await expect(page.locator(".paper")).not.toContainText("Pat Example");
+});
+
+test("Android back steps back through the questions, then closes them", async ({ page }) => {
+  await page.locator('nav [data-tab="visit"]').click();
+  await page.getByRole("button", { name: "Prepare my visit" }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.locator("#prep-count")).toHaveText("Question 3 of 11");
+  expect(await page.evaluate(() => window.doctorVisitBack())).toBe(true);
+  await expect(page.locator("#prep-count")).toHaveText("Question 2 of 11");
+  await page.evaluate(() => window.doctorVisitBack());
+  await page.evaluate(() => window.doctorVisitBack());
+  await expect(page.locator("nav")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your next visit" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => window.doctorVisitBack());
+  await expect(page.getByText("Write it down when it happens")).toBeVisible();
+});
+
+test("the app never calls fetch, XHR or a WebSocket", async ({ page }) => {
+  await page.evaluate(() => {
+    window.__net = [];
+    const note = (what) => function () { window.__net.push(what); throw new Error("no network in this app"); };
+    window.fetch = note("fetch");
+    window.XMLHttpRequest = note("XMLHttpRequest");
+    window.WebSocket = note("WebSocket");
+    navigator.sendBeacon = note("sendBeacon");
+  });
+  await page.getByRole("button", { name: /Symptom/ }).first().click();
+  await page.locator("#s-name").fill("Cough");
+  await page.getByRole("button", { name: "Save" }).click();
+  for (const tab of ["log", "visit", "ice", "more"]) await page.locator(`nav [data-tab="${tab}"]`).click();
+  await page.locator('nav [data-tab="visit"]').click();
+  await page.getByRole("button", { name: "Prepare my visit" }).click();
+  for (let i = 0; i < 10; i++) await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "See my report" }).click();
+  await page.getByRole("button", { name: "Show at the visit" }).click();
+  await page.getByRole("button", { name: "Done" }).click();
+  expect(await page.evaluate(() => window.__net)).toEqual([]);
+  await expect(page.locator("body")).not.toContainText(/AI block|AI write-up|Write it up with AI/);
+});
+
+test("old saved data from the AI version opens without errors", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("victis-doctor-visit-life", JSON.stringify({
+    version: 1, people: [{ id: "me", name: "" }], activePerson: "me", meds: [], ice: {},
+    entries: [{ id: "a1", personId: "me", kind: "symptom", name: "Rash", severity: 4, at: new Date().toISOString() }],
+    visits: [{ id: "v1", personId: "me", date: "", doctor: "", reason: "An itchy rash", range: "30", ai: "Old text", aiAt: "", aiText: "", showAi: true, showName: true, done: false }],
+    settings: { aiKey: "vk_made_up", balance: 500, welcomed: true },
+  })));
+  await page.reload();
+  await page.locator('nav [data-tab="visit"]').click();
+  await expect(page.locator(".paper")).toContainText("I'm here about an itchy rash.");
+  await expect(page.locator(".paper")).not.toContainText("Old text");
+  const saved = await page.evaluate(() => localStorage.getItem("victis-doctor-visit-life"));
+  expect(saved).not.toContain("vk_made_up");
+  await page.locator('nav [data-tab="more"]').click();
+  await expect(page.getByRole("heading", { name: "Backup" })).toBeVisible();
 });
 
 test("the ICE card saves and draws the lock-screen picture", async ({ page }) => {
@@ -93,13 +217,27 @@ test("fits a phone screen with no sideways scrolling", async ({ page }) => {
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(wide, tab).toBeLessThanOrEqual(1);
   }
+  await page.locator('nav [data-tab="visit"]').click();
+  await page.getByRole("button", { name: "Prepare my visit" }).click();
+  for (let i = 0; i < 11; i++) {
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(wide, "question " + (i + 1)).toBeLessThanOrEqual(1);
+    if (i < 10) await page.getByRole("button", { name: "Next" }).click();
+  }
 });
 
-test("a backup downloads without the AI key", async ({ page }) => {
+test("a backup downloads with the visit answers in it", async ({ page }) => {
+  await page.locator('nav [data-tab="visit"]').click();
+  await page.getByRole("button", { name: "Prepare my visit" }).click();
+  await page.getByLabel("I'm here about …").fill("a cough that won't go away");
+  await page.getByRole("button", { name: "Close" }).click();
   await page.locator('nav [data-tab="more"]').click();
   await page.getByRole("button", { name: "Save a backup" }).click();
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save without a password" }).click()]);
   expect(dl.suggestedFilename()).toMatch(/^doctor-visit-life-backup-\d{4}-\d{2}-\d{2}\.json$/);
+  const text = require("fs").readFileSync(await dl.path(), "utf8");
+  expect(JSON.parse(text).data.visits[0].form.concern).toBe("a cough that won't go away");
+  expect(text).not.toContain("aiKey");
 });
 
 test("a locked backup needs its password to restore", async ({ page }) => {
@@ -122,12 +260,19 @@ test("a locked backup needs its password to restore", async ({ page }) => {
 
 test("past visits keep what the doctor said", async ({ page }) => {
   await page.locator('nav [data-tab="visit"]').click();
+  await page.getByRole("button", { name: "Prepare my visit" }).click();
+  await page.getByLabel("I'm here about …").fill("my knee");
+  await page.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "The visit is done" }).click();
   await page.getByLabel(/What the doctor said/).fill("Cut back on coffee");
   await page.getByRole("button", { name: "Mark the visit done" }).click();
   await expect(page.getByRole("heading", { name: "Past visits" })).toBeVisible();
   await expect(page.locator("details.past")).toContainText("Cut back on coffee");
+  await expect(page.locator("details.past")).toContainText("I'm here about my knee.");
   await expect(page.locator(".paper")).toContainText("Cut back on coffee");
+  // The next visit starts with a fresh form.
+  await expect(page.locator(".paper")).not.toContainText("my knee");
+  await expect(page.getByRole("button", { name: "Prepare my visit" })).toBeVisible();
 });
 
 test("welcome screen sets the text size and leads into the log", async ({ page }) => {
@@ -172,8 +317,9 @@ test("every button and field has a name a screen reader can read", async ({ page
   await page.getByRole("button", { name: /Symptom/ }).first().click();
   await page.locator("#s-name").fill("Cough");
   await page.getByRole("button", { name: "Save" }).click();
-  for (const tab of ["log", "visit", "ice", "more"]) {
-    await page.locator(`nav [data-tab="${tab}"]`).click();
+  for (const tab of ["log", "visit", "ice", "more", "prep"]) {
+    if (tab === "prep") { await page.locator('nav [data-tab="visit"]').click(); await page.getByRole("button", { name: "Prepare my visit" }).click(); }
+    else await page.locator(`nav [data-tab="${tab}"]`).click();
     const unnamed = await page.evaluate(() => {
       const bad = [];
       document.querySelectorAll("button, input, textarea, select, a").forEach((el) => {

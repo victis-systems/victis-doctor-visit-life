@@ -1,0 +1,5 @@
+1.3.0
+- New: Prepare my visit. Answer a few short questions, one per screen, and the app writes them up as your visit report, in your own words.
+- Your log fills in what it already knows, like your medicines, missed doses and allergies. Change anything.
+- The report only says what you wrote and logged. It never guesses a cause or suggests a treatment.
+- The AI write-up is gone. Nothing in the app uses the internet, and it no longer asks for the internet permission.

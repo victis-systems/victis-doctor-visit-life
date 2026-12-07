@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Doctor Visit Life</title>
-  <meta name="description" content="Log symptoms, mood, medicines and questions, then show or print a one-page summary at your doctor visit. ICE card for your lock screen. Free, offline, no account." />
+  <meta name="description" content="Log symptoms, mood, medicines and questions, answer a few questions, and get a one-page visit report to show or print at your doctor visit. ICE card for your lock screen. Free, offline, no account." />
   <meta name="theme-color" content="#0A0A0F" />
   <meta name="mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="/manifest.json" />
@@ -71,7 +71,6 @@
     .soft { color: var(--soft); }
     .faint { color: var(--faint); font-size: 0.875rem; }
     .small { font-size: 0.875rem; }
-    .tag { font-size: 0.75rem; font-weight: 600; color: var(--warm); border: 1px solid var(--notice-line); border-radius: 999px; padding: 2px 8px; vertical-align: middle; }
     .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin: 10px 0; }
     .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
     .row.stack .btn { flex: 1 1 220px; }
@@ -81,6 +80,7 @@
     .btn.ghost { background: transparent; }
     .btn.danger { color: var(--danger); border-color: var(--error-line); background: transparent; }
     .btn.big { min-height: 56px; font-size: 1.0625rem; }
+    .btn.wide { width: 100%; }
     .btn:disabled { opacity: 0.5; cursor: default; }
     .link { background: none; border: none; color: var(--accent); padding: 10px 4px; min-height: 44px; text-decoration: underline; }
     .chips, .sev, .moods { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
@@ -121,8 +121,6 @@
     .paper { background: #fff; color: #111; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin: 10px 0; }
     .paper.show { border-radius: 0; margin: 0 -16px; }
     .paper.show .vc-summary { font-size: 1.0625rem; }
-    .ai-text { white-space: pre-wrap; background: var(--bg2); border-radius: 12px; padding: 12px; font-size: 0.9375rem; }
-    pre.sent { white-space: pre-wrap; word-break: break-word; background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 12px; font: 0.875rem/1.5 var(--font); max-height: 40vh; overflow: auto; }
     .show-bar { position: sticky; top: 0; z-index: 5; display: flex; gap: 12px; align-items: center; background: var(--bg); padding: 8px 0; }
     .show-qs { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 8px 0 12px; }
     .show-qs .q { display: block; width: 100%; text-align: left; min-height: 48px; background: none; border: none; border-bottom: 1px solid var(--line); padding: 10px 2px; font-size: 1.0625rem; }
@@ -196,6 +194,17 @@ details.help { border-bottom: 1px solid var(--line); }
     details.help p, details.help ol, details.help ul { margin: 0 0 12px; color: var(--soft); }
     details.help ol, details.help ul { padding-left: 22px; }
 
+    /* Prepare my visit: one question per screen */
+    .prep-bar { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 4px 0 8px; }
+    .progress { height: 8px; background: var(--chip); border-radius: 999px; overflow: hidden; margin: 0 0 12px; }
+    .progress span { display: block; height: 100%; background: var(--accent2); }
+    h1.prep-q { font-size: 1.625rem; margin: 12px 0 6px; }
+    label.lead-in { color: var(--text); font-size: 1.125rem; font-weight: 600; margin: 18px 0 6px; }
+    .prep-q + p { font-size: 1rem; }
+    .prep-preview { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 14px 0; }
+    .prep-nav { margin-top: 18px; }
+    .from-log { margin: 6px 0 0; }
+
     /* Show mode text size */
     .zoom-btns { display: flex; gap: 6px; margin-left: auto; }
     .zoom-btns .btn { min-width: 48px; padding: 6px 12px; }
@@ -221,8 +230,8 @@ details.help { border-bottom: 1px solid var(--line); }
   <script src="js/core/store.js"></script>
   <script src="js/core/log.js"></script>
   <script src="js/core/summary.js"></script>
+  <script src="js/core/report.js"></script>
   <script src="js/core/ice.js"></script>
-  <script src="js/core/brain.js"></script>
   <script src="js/core/lock.js"></script>
   <script src="js/app.js"></script>
 </body>

@@ -7,7 +7,7 @@ The Android app lives in `android-app/`. It wraps the web app (`index.html` and 
 | App ID (package name) | `systems.victis.doctorvisitlife` |
 | Target and compile SDK | Android 16 (API 36) |
 | Minimum Android version | 7.0 (API 24) |
-| Permissions | `INTERNET` (the optional AI write-up only), `SET_WALLPAPER` (the ICE lock-screen picture, only on tap) |
+| Permissions | `SET_WALLPAPER` only (the ICE lock-screen picture, only on tap). No internet: `INTERNET` is removed with `tools:node="remove"`. |
 
 ## What you need
 
@@ -31,8 +31,8 @@ The APK is at `android-app/android/app/build/outputs/apk/debug/app-debug.apk`. R
 
 ## Checks on every pull request
 
-- **Tests**: `npm test` (the core in Node) and `npm run test:browser` (Playwright at phone width; every request to the internet is blocked and fails the test).
-- **Android debug build**: builds a debug APK and an unsigned release bundle, checks the permissions against `android-app/allowed-permissions.txt` (internet is allowed only because `.github/fdroid/ai-blocks` declares the AI block), then opens the APK on a silent emulator (`-noaudio`) to check the page loads and Back sends the app to the background. The APK, a screenshot and the log are attached to the run.
+- **Tests**: `npm test` (the core in Node, in three time zones, plus a check that no code calls `fetch` or `XMLHttpRequest`) and `npm run test:browser` (Playwright at phone width; every request to the internet is blocked and fails the test).
+- **Android debug build**: builds a debug APK and an unsigned release bundle, checks the permissions against `android-app/allowed-permissions.txt` (the APK must not ask for internet), then opens the APK on a silent emulator (`-noaudio`) to check the page loads and Back sends the app to the background. The APK, a screenshot and the log are attached to the run.
 - **F-Droid check**: `.github/fdroid/fdroid-check.py`, the Victis F-Droid standard (`.github/fdroid/F-DROID.md`).
 
 ## Icons
@@ -41,7 +41,7 @@ The APK is at `android-app/android/app/build/outputs/apk/debug/app-debug.apk`. R
 
 ## F-Droid listing
 
-F-Droid reads the listing from `fastlane/metadata/android/en-US/`. Each release needs a `changelogs/<versionCode>.txt` and a git tag such as `v1.0.0`, because F-Droid builds from the tag. The description keeps its NON-FREE NETWORK SERVICES section; the F-Droid metadata needs `AntiFeatures: NonFreeNet`.
+F-Droid reads the listing from `fastlane/metadata/android/en-US/`. Each release needs a `changelogs/<versionCode>.txt` and a git tag such as `v1.0.0`, because F-Droid builds from the tag. Since 1.3.0 the app uses no network, so the F-Droid metadata needs no anti-features (drop `AntiFeatures: NonFreeNet` if an older recipe has it).
 
 ## Signed release
 

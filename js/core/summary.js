@@ -1,9 +1,11 @@
 /*
- * Victis Care core: the one-page visit summary, built on the phone from the log. Plain code, no AI.
+ * Victis Care core: the one-page visit report, built on the phone from the log and the visit form. Plain code, no AI.
  *
- * text()  the summary as plain lines. This is also exactly what the optional AI block sends to the brain, so the
- *         person can read every word before it goes. It never holds their name, birth date, contacts or doctor.
- * html()  the printable page, for the printer, a PDF, or showing the screen at the visit.
+ * text()   what the log shows, as plain lines. It never holds the person's name, birth date, contacts or doctor.
+ * plain()  the whole report as plain text, for "Copy as text".
+ * html()   the printable page, for the printer, a PDF, or showing the screen at the visit.
+ *
+ * The written part ("In my words") comes from VictisCare.report: sentences the person filled in on the form.
  */
 (function (root) {
   "use strict";
@@ -69,7 +71,7 @@
     return { sum: L.summarize(data, personId, opts.from, opts.to), from: opts.from, to: opts.to, now: now };
   }
 
-  /** Plain lines: what the log shows. Nothing that names the person. */
+  /** Plain lines: what the log shows, with the numbers. Nothing that names the person. */
   function text(b) {
     var s = b.sum, now = b.now, out = [];
     out.push("Period: " + U.fmtRange(b.from, b.to, now) + ". Logged on " + U.plural(s.days, "day") + ".");
@@ -99,31 +101,29 @@
   /**
    * The printable page.
    * @param {object} b from build()
-   * @param {{ name?, dob?, allergies?, conditions?, meds?: Array<{name,dose}>, visitDate?, doctor?, reason?, ai?, lastVisit?: {date, doctor, said, next}, app? }} extra
+   * @param {{ name?, dob?, allergies?, conditions?, meds?: Array<{name,dose}>, visitDate?, doctor?, words?: string[][], lastVisit?: {date, doctor, said, next}, app? }} extra
+   *   words: the paragraphs from VictisCare.report.paragraphs(), in the person's own voice.
    */
   function html(b, extra) {
     extra = extra || {};
     var s = b.sum, now = b.now, e = U.esc, h = [];
     h.push('<article class="vc-summary">');
-    h.push('<header><h1>Visit summary</h1><p class="vc-who">' +
+    h.push('<header><h1>My visit report</h1><p class="vc-who">' +
       [extra.name ? e(extra.name) : "", extra.dob ? "Born " + e(extra.dob) : ""].filter(Boolean).join(" · ") + "</p>");
     h.push('<p class="vc-meta">' + [
       extra.visitDate ? "Visit: " + e(U.fmtDay(extra.visitDate, now)) : "",
       extra.doctor ? "With: " + e(extra.doctor) : "",
       "Log: " + e(U.fmtRange(b.from, b.to, now)) + " (" + U.plural(s.days, "day") + " logged)",
     ].filter(Boolean).join(" · ") + "</p></header>");
-    if (extra.reason) h.push('<section><h2>Why I\'m here</h2><p>' + e(extra.reason) + "</p></section>");
+    var words = (extra.words || []).filter(function (p) { return p && p.length; });
+    if (words.length) h.push('<section class="vc-words"><h2>In my words</h2>' + words.map(function (p) { return "<p>" + e(p.join(" ")) + "</p>"; }).join("") + "</section>");
     var lv = extra.lastVisit;
     if (lv && (lv.said || lv.next)) {
       h.push('<section><h2>Last visit <small>(' + e(U.fmtDay(lv.date, now)) + (lv.doctor ? ", " + e(lv.doctor) : "") + ")</small></h2>" +
         (lv.said ? "<p><b>The doctor said:</b> " + e(lv.said) + "</p>" : "") +
         (lv.next ? "<p><b>Next steps:</b> " + e(lv.next) + "</p>" : "") + "</section>");
     }
-    if (extra.ai) {
-      h.push('<section class="vc-ai"><h2>Summary <small>(written by AI from my log; check it against the details below)</small></h2>' +
-        extra.ai.split(/\n+/).map(function (l) { return "<p>" + e(l) + "</p>"; }).join("") + "</section>");
-    }
-    h.push("<section><h2>Symptoms</h2>");
+    h.push("<section><h2>What my log shows: symptoms</h2>");
     if (s.symptoms.length) {
       h.push('<table><thead><tr><th>Symptom</th><th>Days</th><th>Usual</th><th>Worst</th><th>Over the period</th></tr></thead><tbody>');
       s.symptoms.forEach(function (x) {
@@ -173,16 +173,43 @@
     ".vc-summary h2 small{font-weight:normal;color:#555;font-size:12px}" +
     ".vc-summary p{margin:4px 0}.vc-summary ul{margin:4px 0;padding-left:20px}.vc-summary .vc-qs{list-style:none;padding-left:4px}" +
     ".vc-summary table{border-collapse:collapse;width:100%;font-size:13px}.vc-summary th,.vc-summary td{text-align:left;border-bottom:1px solid #e3e3e3;padding:3px 6px 3px 0}" +
-    ".vc-summary .vc-who{font-size:16px;font-weight:600}.vc-summary .vc-meta{color:#444}.vc-summary .vc-ai{background:#f3f6fa;padding:4px 10px;border-radius:6px}" +
+    ".vc-summary .vc-who{font-size:16px;font-weight:600}.vc-summary .vc-meta{color:#444}.vc-summary .vc-words p{margin:6px 0}" +
     ".vc-summary .vc-spark{display:block;max-width:100%;height:auto}.vc-summary .vc-trend{font-size:11px;color:#444}" +
     ".vc-summary .vc-notes{color:#333;font-size:13px}.vc-summary footer{margin-top:14px;color:#666;font-size:11px}" +
     "@media print{.vc-summary{padding:0}@page{margin:14mm}}";
 
   /** A whole HTML document of the page, for the Android printer or a saved file. */
   function documentHtml(b, extra) {
-    return '<!doctype html><html><head><meta charset="utf-8"><title>Visit summary</title><style>body{margin:0;background:#fff}' + CSS +
+    return '<!doctype html><html><head><meta charset="utf-8"><title>My visit report</title><style>body{margin:0;background:#fff}' + CSS +
       "</style></head><body>" + html(b, extra) + "</body></html>";
   }
 
-  VC.summary = { build: build, text: text, html: html, documentHtml: documentHtml, CSS: CSS, spark: spark };
+  /** The whole report as plain text, for pasting into a message or a patient portal. Same parts as the page. */
+  function plain(b, extra) {
+    extra = extra || {};
+    var now = b.now, out = ["My visit report"];
+    if (extra.name) out.push(extra.name + (extra.dob ? ", born " + extra.dob : ""));
+    var meta = [extra.visitDate ? "Visit: " + U.fmtDay(extra.visitDate, now) : "", extra.doctor ? "With: " + extra.doctor : ""].filter(Boolean);
+    if (meta.length) out.push(meta.join(" · "));
+    var words = (extra.words || []).filter(function (p) { return p && p.length; });
+    if (words.length) {
+      out.push("", "In my words");
+      words.forEach(function (p, i) { if (i) out.push(""); out.push(p.join(" ")); });
+    }
+    var lv = extra.lastVisit;
+    if (lv && (lv.said || lv.next)) {
+      out.push("", "Last visit (" + U.fmtDay(lv.date, now) + (lv.doctor ? ", " + lv.doctor : "") + ")");
+      if (lv.said) out.push("The doctor said: " + lv.said);
+      if (lv.next) out.push("Next steps: " + lv.next);
+    }
+    out.push("", "What my log shows", text(b));
+    var meds = extra.meds || [];
+    if (meds.length) out.push("I take: " + meds.map(function (m) { return m.dose ? m.name + " " + m.dose : m.name; }).join("; "));
+    if (extra.allergies) out.push("Allergies: " + extra.allergies);
+    if (extra.conditions) out.push("Conditions: " + extra.conditions);
+    out.push("", "Made with " + (extra.app || "Doctor Visit Life") + " from my own log. It records what I noted; it isn't a diagnosis.");
+    return out.join("\n");
+  }
+
+  VC.summary = { build: build, text: text, plain: plain, html: html, documentHtml: documentHtml, CSS: CSS, spark: spark };
 })(typeof window !== "undefined" ? window : globalThis);

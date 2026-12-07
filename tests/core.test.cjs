@@ -3,9 +3,10 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 
-for (const f of ["util", "store", "log", "summary", "ice", "brain", "lock"]) require(path.join(__dirname, "..", "js", "core", f + ".js"));
+const fs = require("node:fs");
+for (const f of ["util", "store", "log", "summary", "report", "ice", "lock"]) require(path.join(__dirname, "..", "js", "core", f + ".js"));
 const VC = globalThis.VictisCare;
-const { util: U, store: St, log: L, summary: S, ice: I, brain: B, lock: K } = VC;
+const { util: U, store: St, log: L, summary: S, report: R, ice: I, lock: K } = VC;
 
 function memStorage() {
   const m = new Map();
@@ -90,29 +91,58 @@ test("summary: the page escapes what was typed", () => {
   const d = St.blank();
   L.add(d, { kind: "note", text: "<script>alert(1)</script>", at: at("2026-12-03", 9) });
   const b = S.build(d, "me", { from: "2026-12-01", to: "2026-12-04", now: new Date(2026, 11, 4) });
-  const h = S.html(b, { name: "<img src=x>", reason: "a & b" });
+  const h = S.html(b, { name: "<img src=x>", words: [["I'm here about a & b."]] });
   assert.doesNotMatch(h, /<script>|<img/);
   assert.match(h, /a &amp; b/);
   assert.match(S.documentHtml(b, {}), /^<!doctype html>/);
 });
 
-test("store: saves, backs up without the AI key, and restores", () => {
+test("store: saves, backs up and restores", () => {
   const mem = memStorage();
   const s1 = St.createStore("k", mem);
   L.add(s1.data, { kind: "note", text: "hello", at: at("2026-12-01", 9) });
-  s1.data.settings.aiKey = "vk_secret";
   s1.save();
   const s2 = St.createStore("k", mem);
   assert.equal(s2.data.entries.length, 1);
-  const backup = s2.backupText("Doctor Visit Life", false);
-  assert.doesNotMatch(backup, /vk_secret/);
+  const backup = s2.backupText("Doctor Visit Life");
   const s3 = St.createStore("other", memStorage());
-  s3.data.settings.aiKey = "vk_mine";
   s3.restore(backup, "Doctor Visit Life");
   assert.equal(s3.data.entries[0].text, "hello");
-  assert.equal(s3.data.settings.aiKey, "vk_mine");
   assert.throws(() => s3.restore('{"kind":"victis-care-backup","app":"Payday Life","data":{}}', "Doctor Visit Life"), /Payday Life/);
   assert.throws(() => s3.restore("not json", "Doctor Visit Life"), /isn't a backup/);
+});
+
+test("store: old data and old backups with the AI write-up's fields load cleanly, and the key is dropped", () => {
+  const old = {
+    version: 1, people: [{ id: "me", name: "" }], activePerson: "me",
+    entries: [{ id: "a1", personId: "me", kind: "note", text: "old note", at: at("2026-11-02", 9) }],
+    meds: [], ice: {},
+    visits: [
+      { id: "v1", personId: "me", date: "2026-11-10", doctor: "Dr. Example", reason: "Old reason", range: "30", ai: "Old AI text", aiAt: "2026-11-09T10:00:00Z", aiText: "x", showAi: true, done: true, doneOn: "2026-11-10", said: "Rest" },
+      { id: "v2", personId: "me", date: "", doctor: "", reason: "Back pain", range: "since", ai: "", showAi: true, done: false, form: "broken" },
+    ],
+    settings: { aiKey: "vk_made_up_key", balance: 1200, theme: "light" },
+  };
+  const mem = memStorage();
+  mem.setItem("dv", JSON.stringify(old));
+  const st = St.createStore("dv", mem);
+  assert.equal(st.data.entries[0].text, "old note");
+  assert.equal(st.data.settings.theme, "light");
+  assert.ok(!("aiKey" in st.data.settings) && !("balance" in st.data.settings));
+  for (const v of st.data.visits) for (const k of ["ai", "aiAt", "aiText", "showAi"]) assert.ok(!(k in v), k);
+  assert.equal(st.data.visits[0].said, "Rest");
+  assert.equal(st.data.visits[0].reason, "Old reason", "the visit's own words stay");
+  assert.ok(!("form" in st.data.visits[1]), "a broken form is dropped, not crashed on");
+  assert.doesNotMatch(st.backupText("Doctor Visit Life"), /vk_made_up_key|aiKey|Old AI text/);
+  // An old backup file restores the same way.
+  const st2 = St.createStore("dv2", memStorage());
+  st2.restore(JSON.stringify({ app: "Doctor Visit Life", kind: "victis-care-backup", data: old }), "Doctor Visit Life");
+  assert.ok(!("aiKey" in st2.data.settings));
+  assert.equal(st2.data.visits.length, 2);
+  // The old reason becomes the first answer of the new form, ready to edit.
+  const d = st2.data, b = S.build(d, "me", { from: "2026-11-11", to: "2026-12-04", now: new Date(2026, 11, 4) });
+  const pre = R.prefill(d, "me", b.sum, { from: b.from, to: b.to, now: b.now, reason: d.visits[1].reason });
+  assert.equal(R.paragraphs(R.resolve(d.visits[1].form, pre))[0][0], "I'm here about back pain.");
 });
 
 test("ice: only ticked lines go on the lock screen", () => {
@@ -125,25 +155,6 @@ test("ice: only ticked lines go on the lock screen", () => {
   assert.equal(I.lines(c, false).length, 4);
   assert.ok(I.isEmpty(I.clean({})));
   assert.equal(I.clean({ contacts: [1, 2, 3, 4, 5].map((n) => ({ name: "c" + n })) }).contacts.length, 3);
-});
-
-test("brain: sends only the input, keeps the key, and reports out of credits", async () => {
-  const holder = { settings: { aiKey: "", balance: null } };
-  const calls = [];
-  const reply = (status, body) => Promise.resolve({ status, text: () => Promise.resolve(JSON.stringify(body)) });
-  let next = [];
-  const fake = (url, opts) => { calls.push({ url, opts }); return next.shift(); };
-  const b = B.create(holder, () => {}, fake);
-  next = [reply(201, { key: "vk_new", balance: 0 }), reply(200, { ok: true, reply: "Summary", balance: 900 })];
-  const r = await b.ask("visit.summary", { log: "L", period: "P", reason: "" });
-  assert.equal(r.reply, "Summary");
-  assert.equal(holder.settings.aiKey, "vk_new");
-  assert.equal(holder.settings.balance, 900);
-  assert.equal(calls[1].url, "https://systems-api.victis.systems/api/ai/visit.summary");
-  assert.equal(calls[1].opts.headers.Authorization, "Key vk_new");
-  assert.deepEqual(JSON.parse(calls[1].opts.body), { input: { log: "L", period: "P", reason: "" } });
-  next = [reply(402, { error: "out", balance: 0 })];
-  await assert.rejects(b.ask("visit.summary", { log: "L" }), (err) => err.outOfCredits === true);
 });
 
 test("summary page draws a chart for each symptom and shows last visit's notes", () => {
@@ -159,14 +170,14 @@ test("summary page draws a chart for each symptom and shows last visit's notes",
   assert.match(page, /Last visit/);
   assert.match(page, /Cut back on coffee/);
   assert.match(page, /Blood test/);
-  assert.doesNotMatch(S.text(b), /coffee/, "the AI text never carries the doctor's notes");
+  assert.doesNotMatch(S.text(b), /coffee/, "what the log shows never carries the doctor's notes");
   assert.doesNotMatch(S.html(b, {}), /Last visit/);
 });
 
 test("a locked backup opens only with its password", async () => {
   const st = St.createStore("t-lock", memStorage());
   L.add(st.data, { kind: "note", text: "private note", at: new Date().toISOString() });
-  const plain = st.backupText("Doctor Visit Life", false);
+  const plain = st.backupText("Doctor Visit Life");
   assert.equal(K.checkPassword("abc"), "Use at least 6 characters.");
   assert.equal(K.checkPassword("abcdef", "abcdeg"), "The two passwords don't match.");
   assert.equal(K.checkPassword("abcdef", "abcdef"), "");
@@ -199,4 +210,188 @@ test("a plain date is that day wherever the phone is (no day-early dates west of
   assert.match(page, /Visit: Tue, Dec 8/);
   assert.match(page, /Dec 1 to Dec 4/);
   assert.match(page, /Sun, Nov 15/);
+});
+
+// ---- The visit report: a form filled in, written up in plain code ----------------------------------------------
+
+const NOW = new Date(2026, 11, 4, 12);
+function reportFor(d, form, extra) {
+  const b = S.build(d, "me", { from: "2026-11-21", to: "2026-12-04", now: NOW });
+  const pre = R.prefill(d, "me", b.sum, Object.assign({ from: b.from, to: b.to, now: b.now }, extra || {}));
+  return { b, pre, answers: R.resolve(form, pre) };
+}
+const FULL = {
+  concern: "Headaches that keep coming back",
+  started: "about three weeks ago",
+  often: "most mornings",
+  bad: "about a 6 out of 10",
+  worse: "when I'm at my desk all day",
+  better: "when I lie down in a dark room",
+  tried: "ibuprofen, which helps for a few hours.",
+  others: "seen an eye doctor in October",
+  changes: "I started a new job and I'm sleeping less",
+  meds: "Testamine 10 mg\nVitamin D 1000 IU",
+  missed: "Testamine 10 mg on Dec 2",
+  allergies: "Penicillin",
+  want: "to understand what's going on and what to do next",
+};
+
+test("report: a full form reads as plain first-person sentences", () => {
+  const { answers } = reportFor(sample(), FULL);
+  const p = R.paragraphs(answers, { lastVisit: true });
+  assert.deepEqual(p, [
+    ["I'm here about headaches that keep coming back.", "It started about three weeks ago.", "It happens most mornings.",
+      "It's usually about a 6 out of 10.", "It gets worse when I'm at my desk all day.", "It gets better when I lie down in a dark room."],
+    ["I've tried ibuprofen, which helps for a few hours.", "I've also seen an eye doctor in October.",
+      "Since my last visit, I started a new job and I'm sleeping less."],
+    ["I take Testamine 10 mg and Vitamin D 1000 IU.", "I missed Testamine 10 mg on Dec 2.", "I'm allergic to Penicillin."],
+    ["From this visit, I'd like to understand what's going on and what to do next."],
+  ]);
+  assert.deepEqual(R.progress(answers, 1), { done: 11, total: 11 });
+});
+
+test("report: empty answers leave nothing behind, and short answers still read well", () => {
+  const d = St.blank();
+  const { answers } = reportFor(d, { concern: "  ", started: "Since October.", tried: "none", missed: "No", allergies: "none", changes: "nothing", want: "I want a referral" });
+  const p = R.paragraphs(answers, { lastVisit: false });
+  assert.deepEqual(p, [
+    ["It started since October."],
+    ["I haven't tried anything for it yet.", "Nothing else has changed lately."],
+    ["I didn't miss any doses.", "I don't know of any allergies."],
+    ["I want a referral."],
+  ]);
+  const page = S.html(S.build(d, "me", { from: "2026-12-01", to: "2026-12-04", now: NOW }), { words: p });
+  const plain = S.plain(S.build(d, "me", { from: "2026-12-01", to: "2026-12-04", now: NOW }), { words: p });
+  for (const out of [page, plain, JSON.stringify(p)]) assert.doesNotMatch(out, /undefined|null|NaN|\[object|: \.|I'm here about \./);
+  assert.deepEqual(R.paragraphs(R.resolve({}, {})), [], "an empty form writes nothing");
+  assert.doesNotMatch(S.html(S.build(d, "me", { from: "2026-12-01", to: "2026-12-04", now: NOW }), { words: [] }), /In my words/);
+  assert.deepEqual(R.progress(R.resolve({}, {}), 0), { done: 0, total: 11 });
+});
+
+test("report: the log fills in what it knows, and the person's own words win", () => {
+  const d = sample();
+  const { pre, answers } = reportFor(d, {}, { allergies: "Penicillin" });
+  assert.equal(pre.symptom.toLowerCase(), "headache");
+  assert.equal(pre.started, "on or before Nov 21, the first day I logged it");
+  assert.equal(pre.often, "on 6 of the 14 days from Nov 21 to Dec 4");
+  assert.equal(pre.bad, "about 5.5 out of 10, and 8 out of 10 at its worst");
+  assert.equal(pre.meds, "Testamine 10 mg");
+  assert.equal(pre.missed, "Testamine 10 mg on Dec 2");
+  assert.equal(pre.allergies, "Penicillin");
+  const p = R.paragraphs(answers);
+  assert.equal(p[0].join(" "), "It started on or before Nov 21, the first day I logged it. It happens on 6 of the 14 days from Nov 21 to Dec 4. It's usually about 5.5 out of 10, and 8 out of 10 at its worst.");
+  assert.equal(p[1].join(" "), "I take Testamine 10 mg. I missed Testamine 10 mg on Dec 2. I'm allergic to Penicillin.");
+  // Typed answers replace the prefill; a cleared answer stays cleared.
+  const mine = R.resolve({ meds: "Testamine 10 mg\nIron", missed: "" }, pre);
+  assert.equal(mine.meds, "Testamine 10 mg\nIron");
+  assert.equal(R.sentence("missed", mine.missed), "");
+  assert.equal(R.sentence("meds", mine.meds), "I take Testamine 10 mg and Iron.");
+  // With no regular medicines saved, the ones logged as taken are used.
+  const d2 = St.blank();
+  L.add(d2, { kind: "med", name: "Ibuprofen", dose: "200 mg", at: at("2026-12-01", 8) });
+  assert.equal(reportFor(d2, {}).pre.meds, "Ibuprofen 200 mg");
+  assert.equal(reportFor(St.blank(), {}).pre.meds, undefined);
+});
+
+test("report: never diagnoses, names causes or suggests treatment", () => {
+  const BANNED = /diagnos|caused by|because of|due to|you should|you may|you might|we recommend|recommend|consider|likely|probably|treatment|prescri|condition is|sounds like|could be|might be|see a doctor|stop taking|increase|decrease|dose change/i;
+  // Every fixed piece of wording the report can add: sentence starts, "none" answers, and the prefills.
+  const fixed = [];
+  for (const [k, f] of Object.entries(R.FIELDS)) {
+    for (const lv of [true, false]) {
+      fixed.push(typeof f.lead === "function" ? f.lead({ lastVisit: lv }) : f.lead);
+      if (f.none) fixed.push(typeof f.none === "function" ? f.none({ lastVisit: lv }) : f.none);
+    }
+    fixed.push(R.sentence(k, "x", { lastVisit: true }).replace(/x\.$/, ""));
+  }
+  const { pre } = reportFor(sample(), {}, { allergies: "Penicillin" });
+  fixed.push(...Object.values(pre));
+  for (const t of fixed) assert.doesNotMatch(t, BANNED, t);
+  // A full report holds the person's words and the fixed wording, nothing else.
+  const words = R.paragraphs(reportFor(sample(), FULL).answers, { lastVisit: true }).flat().join(" ");
+  assert.doesNotMatch(words, BANNED);
+  let rest = words.toLowerCase();
+  const pieces = Object.values(FULL).flatMap((v) => v.split("\n")).map((x) => x.replace(/\.$/, ""))
+    .concat(fixed.map((t) => t.trim())).filter(Boolean).map((x) => x.toLowerCase()).sort((a, b) => b.length - a.length);
+  for (const x of pieces) rest = rest.split(x).join("");
+  assert.match(rest.replace(/\s+/g, ""), /^(\.|and)*$/, "only joining words and full stops are added: " + rest);
+});
+
+test("report: no names leak, and another person's log stays out", () => {
+  const d = sample();
+  I.set(d, "me", { name: "Pat Example", dob: "Jan 1, 1980", doctor: "Dr. Made Up", allergies: "Penicillin", contacts: [{ name: "Sam Sample", phone: "555-0100" }] });
+  d.people.push({ id: "mom", name: "Mom" });
+  L.add(d, { kind: "symptom", personId: "mom", name: "Dizzy", severity: 9, at: at("2026-12-02", 10) });
+  const mm = L.addMed(d, "mom", "Otherine", "5 mg");
+  L.add(d, { kind: "med", personId: "mom", medId: mm.id, name: mm.name, dose: mm.dose, missed: true, at: at("2026-12-02", 8) });
+  L.add(d, { kind: "question", personId: "mom", text: "Mom's question", at: at("2026-12-02", 8) });
+  const card = I.get(d, "me");
+  const { b, pre, answers } = reportFor(d, {}, { allergies: card.allergies });
+  const words = R.paragraphs(answers).flat().join(" ");
+  assert.doesNotMatch(JSON.stringify(pre) + words, /Pat|1980|Sam|555|Made Up|Dizzy|Otherine|Mom/);
+  // The page shows the name only when the person ticks it, and never the contacts or another person's log.
+  const extra = { words: R.paragraphs(answers), meds: [], allergies: "", conditions: card.conditions };
+  for (const out of [S.html(b, extra), S.plain(b, extra), S.text(b)]) assert.doesNotMatch(out, /Pat|1980|Sam|555|Made Up|Dizzy|Otherine|Mom/);
+  const named = S.plain(b, Object.assign({ name: card.name, dob: card.dob }, extra));
+  assert.match(named, /^My visit report\nPat Example, born Jan 1, 1980\n/);
+  assert.doesNotMatch(named, /Sam|555|Dizzy|Otherine/);
+  // Mom's own report has only Mom's log.
+  const bm = S.build(d, "mom", { from: "2026-11-21", to: "2026-12-04", now: NOW });
+  const pm = R.prefill(d, "mom", bm.sum, { from: bm.from, to: bm.to, now: bm.now });
+  assert.equal(pm.missed, "Otherine 5 mg on Dec 2");
+  assert.doesNotMatch(JSON.stringify(pm), /Testamine|eadache/);
+});
+
+test("report: the page and the copied text carry the words, the numbers and the questions", () => {
+  const d = sample();
+  const { b, answers } = reportFor(d, { concern: "<b>headaches</b> & more" });
+  const extra = { words: R.paragraphs(answers), visitDate: "2026-12-08", doctor: "Dr. Lee", lastVisit: { date: "2026-11-15", said: "Rest", next: "" } };
+  const page = S.html(b, extra);
+  assert.match(page, /<h2>In my words<\/h2><p>I&#39;m here about &lt;b&gt;headaches&lt;\/b&gt; &amp; more\./);
+  assert.doesNotMatch(page, /<b>headaches/);
+  assert.match(page, /usual|Usual/);
+  assert.match(page, /Could the pills make me tired\?/);
+  const t = S.plain(b, extra);
+  assert.match(t, /^My visit report\nVisit: Tue, Dec 8 · With: Dr\. Lee\n\nIn my words\nI'm here about <b>headaches<\/b> & more\./);
+  assert.match(t, /Last visit \(Sun, Nov 15\)\nThe doctor said: Rest/);
+  assert.match(t, /What my log shows\nPeriod: Nov 21 to Dec 4/);
+  assert.match(t, /Headache: logged 6 times on 6 days; usually 5\.5\/10, worst 8\/10 on Dec 3; worse in the second half\./);
+  assert.match(t, /My questions:\n- Could the pills make me tired\?/);
+  assert.doesNotMatch(t, /undefined|null/);
+});
+
+test("report: a saved form is tidied (only known answers, as text, not too long)", () => {
+  const f = R.clean({ concern: 42, nope: "x", meds: "a".repeat(900), want: null });
+  assert.deepEqual(Object.keys(f).sort(), ["concern", "meds"]);
+  assert.equal(f.concern, "42");
+  assert.equal(f.meds.length, 500);
+  assert.deepEqual(R.clean("junk"), {});
+  assert.equal(R.tidy("a\n\nb;c", true), "a, b and c");
+  assert.equal(R.sentence("concern", "Dr. Lee's advice"), "I'm here about Dr. Lee's advice.");
+  assert.equal(R.sentence("started", "October"), "It started October.");
+  assert.equal(R.sentence("concern", "I keep getting dizzy"), "I keep getting dizzy.");
+  assert.equal(R.sentence("concern", "Is this normal?"), "I'm here about is this normal?");
+});
+
+test("nothing in the app can reach the internet (no fetch, XHR, WebSocket or beacon)", () => {
+  const root = path.join(__dirname, "..");
+  const files = ["index.html", "android-app/web-extra/victis-android.js"];
+  const walk = (dir) => fs.readdirSync(path.join(root, dir)).forEach((f) => {
+    const rel = path.join(dir, f);
+    if (fs.statSync(path.join(root, rel)).isDirectory()) walk(rel); else if (/\.(js|html)$/.test(f)) files.push(rel);
+  });
+  walk("js");
+  const NET = /\bfetch\s*\(|XMLHttpRequest|\bWebSocket\b|EventSource|sendBeacon|navigator\.connection|https?:\/\/[^"'\s)]*\/api\b|systems-api|victis\.systems\/api/;
+  for (const f of files) {
+    const text = fs.readFileSync(path.join(root, f), "utf8");
+    text.split("\n").forEach((line, i) => {
+      // The Android glue reads the page's own blob: links with fetch() to save files; nothing else.
+      if (f.endsWith("victis-android.js") && /fetch\(href\)/.test(line)) return;
+      assert.doesNotMatch(line, NET, f + ":" + (i + 1) + " " + line.trim().slice(0, 100));
+    });
+  }
+  assert.ok(!fs.existsSync(path.join(root, "js", "core", "brain.js")), "the AI block's code is gone");
+  const manifest = fs.readFileSync(path.join(root, "android-app/android/app/src/main/AndroidManifest.xml"), "utf8");
+  assert.match(manifest, /android\.permission\.INTERNET" tools:node="remove"/);
+  assert.doesNotMatch(fs.readFileSync(path.join(root, "android-app/allowed-permissions.txt"), "utf8"), /INTERNET/);
 });

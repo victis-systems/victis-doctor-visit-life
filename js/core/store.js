@@ -10,6 +10,8 @@
   var VC = (root.VictisCare = root.VictisCare || {});
 
   var VERSION = 1;
+  var OLD_SETTINGS = ["aiKey", "balance"];
+  var OLD_VISIT = ["ai", "aiAt", "aiText", "showAi"];
 
   function blank() {
     return {
@@ -18,9 +20,9 @@
       activePerson: "me",
       entries: [], // { id, personId, kind: symptom|mood|med|question|note, at, ... } see log.js
       meds: [], // { id, personId, name, dose, active }
-      visits: [], // { id, personId, date: "YYYY-MM-DD", doctor, reason, done, doneAt }
+      visits: [], // { id, personId, date: "YYYY-MM-DD", doctor, form (see report.js), done, doneOn, said, next, asked }
       ice: {}, // personId -> ICE card fields, see ice.js
-      settings: { aiKey: "", balance: null },
+      settings: {},
     };
   }
 
@@ -34,7 +36,14 @@
     ["people", "entries", "meds", "visits"].forEach(function (k) { if (!Array.isArray(d[k])) d[k] = []; });
     if (!d.people.length) d.people = b.people;
     if (typeof d.ice !== "object" || Array.isArray(d.ice)) d.ice = {};
-    if (typeof d.settings !== "object") d.settings = b.settings;
+    if (typeof d.settings !== "object" || Array.isArray(d.settings)) d.settings = b.settings;
+    // Older versions had an optional AI write-up. Its key, balance and drafts are dropped: nothing here goes online now.
+    OLD_SETTINGS.forEach(function (k) { delete d.settings[k]; });
+    d.visits = d.visits.filter(function (v) { return v && typeof v === "object"; });
+    d.visits.forEach(function (v) {
+      OLD_VISIT.forEach(function (k) { delete v[k]; });
+      if (v.form != null && (typeof v.form !== "object" || Array.isArray(v.form))) delete v.form;
+    });
     d.version = VERSION;
     return d;
   }
@@ -55,10 +64,9 @@
       save: function () {
         try { if (storage) storage.setItem(key, JSON.stringify(data)); return true; } catch (e) { return false; }
       },
-      /** The backup file's text. The AI key is left out unless asked for, so a shared backup can't spend blocks. */
-      backupText: function (app, withKey) {
+      /** The backup file's text: everything in the app, as JSON. */
+      backupText: function (app) {
         var copy = JSON.parse(JSON.stringify(data));
-        if (!withKey) copy.settings.aiKey = "";
         return JSON.stringify({ app: app, kind: "victis-care-backup", savedAt: new Date().toISOString(), data: copy }, null, 2);
       },
       /** Replaces the data with a backup file's. Throws a plain sentence when it isn't one. */
@@ -67,9 +75,7 @@
         try { parsed = JSON.parse(text); } catch (e) { throw new Error("That file isn't a backup from this app."); }
         if (!parsed || parsed.kind !== "victis-care-backup" || !parsed.data) throw new Error("That file isn't a backup from this app.");
         if (app && parsed.app !== app) throw new Error("That backup is from " + (parsed.app || "another app") + ".");
-        var keepKey = data.settings.aiKey;
         data = normalize(parsed.data);
-        if (!data.settings.aiKey) data.settings.aiKey = keepKey;
         return data;
       },
       wipe: function () { data = blank(); },
