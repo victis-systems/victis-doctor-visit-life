@@ -32,3 +32,7 @@ Anyone who picks up your phone can read its lock screen. The ICE card picture sh
 ## Links
 
 The Learn links open YouTube search results, and the Dollar Donation Club link opens its website, in your phone's browser. Those sites have their own privacy rules.
+
+## Contact
+
+Questions about this policy? Email victis.systems@gmail.com.
