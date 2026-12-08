@@ -17,7 +17,7 @@ WHAT YOU DO IN IT
 
 NO TRACKING
 
-There's no account, no ads and no analytics. Your log, your visits and your ICE card stay on your phone. Victis can't see them. Delete protection: an optional PIN before anything is deleted, and Recently deleted keeps what you delete for 30 days, on this phone only. After Delete everything, an undo copy stays too; you can clear it under More.
+There's no account, no ads and no analytics. Your log, your visits and your ICE card stay on your phone. Victis can't see them. Delete protection: an optional PIN before anything is deleted, and Recently deleted keeps what you delete for 30 days, on this phone only. Delete everything also keeps an undo copy (clear it under More).
 
 Privacy questions: victis.systems@gmail.com
 
