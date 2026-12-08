@@ -8,6 +8,8 @@ Everything you put in the app: symptoms, mood, medicines, questions, notes, your
 
 "Delete everything" on the More tab deletes it all from the app, but keeps an undo copy on this phone only for 30 days, so it can be brought back from More if it was a mistake. Restoring a backup over your log keeps one too. The undo copy never goes in a backup file. At most 3 are kept, each is deleted after 30 days, and "Clear the undo copy" under More deletes them right away.
 
+Delete protection: an optional PIN before anything is deleted, and Recently deleted keeps what you delete for 30 days, on this phone only. Both are under More. The PIN is kept only as a scrambled check value (PBKDF2), never as the PIN itself, and after 5 wrong tries in a row there's a short wait before the next try. If you forget it, "Forgot the PIN?" turns it off by itself after 24 hours. Recently deleted never goes in a backup file, everything in it is deleted after 30 days, and "Empty now" deletes it right away.
+
 ## Nothing else leaves your phone
 
 The internet permission is optional and is only ever used to send a bug report you write. Nothing else in the app goes online, and your data stays on your phone. Your visit report is written on the phone, in plain code, from your answers and your log, like filling in a form. There's no AI in the app, and nothing from your log is sent to Victis or anyone else.

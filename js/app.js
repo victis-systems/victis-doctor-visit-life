@@ -66,6 +66,73 @@
   function keepUndo(label) {
     try { return store.snapshot(label); } catch (err) { toast(err.message); return null; }
   }
+  // ---- Delete protection (js/victis-delete-guard.js, the _kits/delete-guard kit) -------------------------------
+  // Derek, 2026-12-08: "Add it to all apps". Before anything is deleted: the delete PIN when one is set, then a copy
+  // in Recently deleted for 30 days, on this phone only. If the copy can't be kept, nothing is deleted. The undo copy
+  // above stays exactly as it was; this sits beside it.
+  function G() { return window.VictisDeleteGuard || null; }
+  /**
+   * Asks the delete PIN (when one is set), then keeps `payload` in Recently deleted. Resolves { id } when the delete
+   * may go ahead (id is the Recently deleted copy, or null when nothing needed keeping), or null when it mustn't.
+   */
+  function guardDelete(what, kind, label, payload, action) {
+    var g = G();
+    if (!g) return Promise.resolve({ id: null });
+    return g.allow({ what: what, action: action }).then(function (ok) {
+      if (!ok) return null;
+      if (!kind) return { id: null };
+      try { return { id: g.keep({ kind: kind, label: label, data: payload }) }; } catch (err) { toast(err.message); return null; }
+    });
+  }
+  /** Drops a Recently deleted copy when the delete didn't happen after all (or Undo put it back). */
+  function unkeep(gd) { var g = G(); if (g && gd && gd.id) { try { g.remove(gd.id); } catch (err) { /* it goes on its own after 30 days */ } } }
+  function copyOf(x) { return x == null ? x : JSON.parse(JSON.stringify(x)); }
+  var ENTRY_WORDS = { symptom: "Symptom", mood: "Mood", med: "Medicine", question: "Question", note: "Note" };
+  function entryLabel(x) {
+    var what = (x.kind === "symptom" || x.kind === "med" ? x.name + (x.kind === "med" && x.missed ? ", missed" : "") : x.kind === "mood" ? "" : x.text || "").slice(0, 80);
+    return (ENTRY_WORDS[x.kind] || "Entry") + (what ? ": " + what : "") + " (" + U.fmtDay(x.at) + ")";
+  }
+  /** Puts things back by id; what's already here is left alone. */
+  function putBack(d, list, items) {
+    if (!Array.isArray(d[list])) d[list] = [];
+    (items || []).forEach(function (x) {
+      if (!x || typeof x.id !== "string") return;
+      for (var i = 0; i < d[list].length; i++) if (d[list][i].id === x.id) return;
+      d[list].push(copyOf(x));
+    });
+  }
+  /** Brings back one thing from Recently deleted. True once it's back (then it leaves Recently deleted). */
+  function restoreDeleted(item) {
+    var d = data(), x = item.data || {};
+    try {
+      if (item.kind === "entry") {
+        if (!x.entry || !x.entry.id) return false;
+        putBack(d, "entries", [x.entry]);
+      } else if (item.kind === "everything") {
+        if (!store.hasContent()) {
+          // Nothing here now (after Delete everything): it all comes back as it was. How the app looks stays as it is.
+          var keepSettings = copyOf(d.settings);
+          store.restore(JSON.stringify({ kind: "victis-care-backup", app: APP, data: x }), APP);
+          d = data();
+          Object.keys(keepSettings).forEach(function (k) { d.settings[k] = keepSettings[k]; });
+        } else {
+          (x.people || []).forEach(function (p) { if (p && p.id && !d.people.some(function (q) { return q.id === p.id; })) d.people.push(copyOf(p)); });
+          putBack(d, "entries", x.entries);
+          putBack(d, "meds", x.meds);
+          // A blank visit started since steps aside for the one being brought back.
+          var blank = function (v) { return !v.done && !v.date && !v.doctor && !Object.keys(v.form || {}).length; };
+          if ((x.visits || []).some(function (v) { return !v.done; })) d.visits = d.visits.filter(function (v) { return !blank(v); });
+          putBack(d, "visits", x.visits);
+          Object.keys(x.ice || {}).forEach(function (k) { if (!d.ice[k] || I.isEmpty(d.ice[k])) d.ice[k] = copyOf(x.ice[k]); });
+        }
+      } else return false;
+    } catch (err) { toast(err.message); return false; }
+    if (!store.save()) { toast("Couldn't save on this phone. Is its storage full?"); return false; }
+    render();
+    return true;
+  }
+  if (G()) G().init({ app: "victis-doctor-visit-life", name: APP, restore: restoreDeleted });
+
   /** Brings back the undo copy taken at `at` (an ISO time). */
   function bringBack(at) {
     var list = store.undoList(), i = -1;
@@ -244,7 +311,7 @@
     { id: "after", q: "What do I do after the visit?", a: "<p>On the Visit tab, tap The visit is done. Tick the questions you asked and write down what the doctor said and what happens next. It's kept under Past visits, and goes at the top of your next page. Your next report starts from the day after, and unasked questions carry over.</p>" },
     { id: "ice", q: "What is the ICE card?", a: "<p>ICE means In Case of Emergency. It holds what someone helping you should know, like allergies and medicines, and who to call. You pick which lines may show on the lock screen picture, because anyone holding your phone can read the lock screen.</p>" },
     { id: "lock", q: "How do I put the ICE card on my lock screen?", a: "<p>Fill in the card, then on the ICE card tab tap Set as my lock screen. It changes only the lock screen. To undo it, pick another lock screen picture in your phone's settings. On a computer, save the picture instead.</p>" },
-    { id: "backup", q: "How do I keep my log safe, or move it to a new phone?", a: "<p>Under More, tap Save a backup now and then, and keep the file somewhere safe. Lock it with a password so nobody else can open it; if the password is forgotten, nobody can open the file. On a new phone, install the app and tap Restore from a backup. The backup holds health notes, so treat it like a medical record.</p><p>If you tap Delete everything, a copy stays on this phone only for 30 days. Bring it back under More, in Bring back what was deleted, or clear it there.</p>" },
+    { id: "backup", q: "How do I keep my log safe, or move it to a new phone?", a: "<p>Under More, tap Save a backup now and then, and keep the file somewhere safe. Lock it with a password so nobody else can open it; if the password is forgotten, nobody can open the file. On a new phone, install the app and tap Restore from a backup. The backup holds health notes, so treat it like a medical record.</p><p>If you tap Delete everything, a copy stays on this phone only for 30 days. Bring it back under More, in Bring back what was deleted, or clear it there.</p><p>Everything you delete, from one entry to the whole log, also waits in Recently deleted under More for 30 days. You can also set a delete PIN there, so nothing is deleted without it.</p>" },
     { id: "text", q: "Can I make the text bigger?", a: "<p>Yes. Under More, then Look, pick Large or Extra large. You can also pick light or dark there.</p>" },
   ];
   function helpList(open) {
@@ -555,6 +622,13 @@
     h += '<h2>Help</h2><div class="card">' + helpList("") +
       '<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="welcome-again">Show the welcome again</button><button class="btn ghost" data-act="report-bug">Report a bug</button></div></div>';
 
+    var gs = G() ? G().status() : null;
+    if (gs) {
+      h += '<h2>Delete protection</h2><div class="card" id="guard-card"><p class="small" style="margin-top:0">An optional PIN before anything is deleted, and Recently deleted keeps what you delete for 30 days, on this phone only.</p>' +
+        '<p class="small faint">' + (gs.pin ? "Delete PIN is on." : "Delete PIN is off.") + " " + (gs.kept ? U.plural(gs.kept, "thing") + " in Recently deleted." : "Nothing in Recently deleted.") + "</p>" +
+        '<div class="row"><button class="btn" data-act="guard-settings">Delete protection</button><button class="btn ghost" data-act="guard-trash">Recently deleted</button></div></div>';
+    }
+
     var undos = store.undoList();
     if (undos.length) {
       h += '<h2>Bring back what was deleted</h2><div class="card" id="undo-card"><p class="small" style="margin-top:0">A copy of what was deleted is kept on this phone only, for 30 days, so it can be brought back. It isn\'t in backups.</p><ul class="plain">' +
@@ -585,6 +659,7 @@
       "<p>Your log, your visits and your ICE card stay on this phone. Your report is written on the phone, in plain code, from your answers and your log. Nothing from it is sent anywhere.</p>" +
       "<p>The internet permission is optional and is only ever used to send a bug report you write. Nothing else in the app goes online, and your data stays on your phone. Report a bug, under Help, sends your words, the app version and the Android version to the Victis bug intake (bugs.victis.systems), only when you tap Send. A report written with no connection waits on the phone and goes when it's back online.</p>" +
       "<p>After Delete everything, a copy stays on this phone only for 30 days so it can be brought back from More. You can clear it there.</p>" +
+      "<p>Delete protection: an optional PIN before anything is deleted, and Recently deleted keeps what you delete for 30 days, on this phone only.</p>" +
       "<p>This app records what you note. It isn't a diagnosis and it doesn't give medical advice. In an emergency, call your local emergency number.</p>" +
       '<p><a href="https://github.com/victis-systems/victis-doctor-visit-life" target="_blank" rel="noopener noreferrer">Source code</a> (Apache-2.0)</p></div>';
 
@@ -908,13 +983,24 @@
   function restoreText(text, place) {
     store.restore(text, APP, true); // checks the file without changing anything
     if (data().entries.length && place !== "unlock" && !confirm("Restore this backup? It replaces your log, visits and ICE card on this phone with the ones in the file. What's here now is kept on this phone for 30 days, so you can bring it back from More.")) return false;
-    if (store.hasContent() && !keepUndo("What was here before restoring a backup")) return false;
-    store.restore(text, APP);
-    save();
-    ui.sheet = null;
-    ui.pendingRestore = null;
-    setFlash("backup", "ok", "Restored.");
-    render();
+    var had = store.hasContent();
+    // Restoring replaces what's here: the delete PIN first, and a copy in Recently deleted.
+    guardDelete("what's on this phone now (the backup replaces it)", had ? "everything" : null, "What was here before restoring a backup", had ? copyOf(data()) : null, "Restore").then(function (gd) {
+      if (!gd) return;
+      try {
+        if (had && !keepUndo("What was here before restoring a backup")) { unkeep(gd); return; }
+        store.restore(text, APP);
+        save();
+        ui.sheet = null;
+        ui.pendingRestore = null;
+        setFlash("backup", "ok", "Restored.");
+        render();
+      } catch (err) {
+        unkeep(gd);
+        setFlash(place === "unlock" ? "unlock" : "backup", "error", err.message);
+        render();
+      }
+    });
     return true;
   }
   function importBackup(file) {
@@ -1028,14 +1114,22 @@
       case "close-sheet-btn": closeSheet(); break;
       case "sheet-save": saveSheet(); break;
       case "sheet-delete": {
-        // No "are you sure": it can be undone for a few seconds instead.
-        var gone = ui.sheet.entry, at = data().entries.indexOf(gone);
-        L.remove(data(), gone.id); save(); closeSheet();
-        toast("Entry deleted", function () { data().entries.splice(Math.max(0, at), 0, gone); });
+        // No "are you sure": it can be undone for a few seconds instead. The delete PIN (when one is set) and a copy
+        // in Recently deleted come first.
+        var gone = ui.sheet.entry;
+        guardDelete("this " + (ENTRY_WORDS[gone.kind] || "entry").toLowerCase(), "entry", entryLabel(gone), { entry: gone }).then(function (gd) {
+          if (!gd) return;
+          var at = data().entries.indexOf(gone);
+          if (at < 0) { unkeep(gd); closeSheet(); return; }
+          L.remove(data(), gone.id); save(); closeSheet();
+          toast("Entry deleted", function () { data().entries.splice(Math.max(0, at), 0, gone); unkeep(gd); });
+        });
         break;
       }
       case "welcome-again": data().settings.welcomed = false; save(); render(); window.scrollTo(0, 0); break;
       case "report-bug": if (window.VictisReportBug) window.VictisReportBug.open(); break;
+      case "guard-settings": if (G()) G().openSettings().then(function () { if (ui.tab === "more" && !ui.sheet) render(); }); break;
+      case "guard-trash": if (G()) G().openTrash().then(function () { if (ui.tab === "more" && !ui.sheet) render(); }); break;
       case "older": ui.logDays += 30; render(); break;
       case "show": ui.show = true; render(); window.scrollTo(0, 0); break;
       case "show-close": ui.show = false; render(); break;
@@ -1079,22 +1173,29 @@
       case "import": document.getElementById("f-import").click(); break;
       case "undo-clear":
         if (!confirm("Delete the undo copy from this phone? What was deleted can't be brought back after this.")) break;
-        store.clearUndo();
-        render();
-        toast("Undo copy cleared");
+        guardDelete("the undo copy").then(function (gd) {
+          if (!gd) return;
+          store.clearUndo();
+          render();
+          toast("Undo copy cleared");
+        });
         break;
       case "wipe":
         if (isDevTab()) break; // never inside Victis Dev: every app there shares one storage
         if (confirm("Delete your whole log, your visits, your medicines and your ICE card from this phone? A copy is kept on this phone for 30 days, so you can bring it back from More, and you can clear it there.") && confirm("Are you sure?")) {
-          var old = data().settings, kept;
-          try { kept = store.wipe("Everything in the app"); } catch (err) { toast(err.message); break; }
-          // Keep how the app looks. Everything else is gone.
-          ["theme", "textSize", "welcomed"].forEach(function (k) { if (old[k] != null) data().settings[k] = old[k]; });
-          save();
-          ui.tab = "log";
-          render();
-          if (kept) toast("Everything deleted", function () { try { bringBack(kept.at); } catch (err) { toast(err.message); } });
-          else toast("Everything deleted");
+          var had = store.hasContent();
+          guardDelete("everything in " + APP, had ? "everything" : null, "Everything in the app", copyOf(data())).then(function (gd) {
+            if (!gd || isDevTab()) { unkeep(gd); return; }
+            var old = data().settings, kept;
+            try { kept = store.wipe("Everything in the app"); } catch (err) { unkeep(gd); toast(err.message); return; }
+            // Keep how the app looks. Everything else is gone.
+            ["theme", "textSize", "welcomed"].forEach(function (k) { if (old[k] != null) data().settings[k] = old[k]; });
+            save();
+            ui.tab = "log";
+            render();
+            if (kept) toast("Everything deleted", function () { try { bringBack(kept.at); unkeep(gd); } catch (err) { toast(err.message); } });
+            else toast("Everything deleted");
+          });
         }
         break;
     }
@@ -1159,6 +1260,8 @@
     if (!document.getElementById("toast").hidden) hideToast();
     // The Report a bug screen sits on top of everything: Back closes it first (it closes on Escape).
     if (document.querySelector(".vrb-back")) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); return true; }
+    // So do the Delete protection sheets (the PIN, Recently deleted): Back closes the one on top.
+    if (G() && G().back()) return true;
     if (ui.sheet) { closeSheet(); return true; }
     if (ui.show) { ui.show = false; render(); return true; }
     if (ui.prep != null) { if (ui.prep > 0) prepGo(ui.prep - 1); else prepClose(); return true; }
