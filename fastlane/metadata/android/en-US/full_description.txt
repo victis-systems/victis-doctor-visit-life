@@ -33,8 +33,4 @@ WHAT MAKES IT DIFFERENT
 
 Based on a search of F-Droid's public library on 12/4/2026, we found no other app that logs symptoms, mood, medicines and questions together and turns them into a one-page visit report you can show or print at a doctor visit, and none that makes an ICE card into a lock-screen picture where you pick each line that shows. Doctor Visit Life does both, keeps everything on your phone, uses no Google services, and runs no background service.
 
-FREE
-
-Doctor Visit Life is free, with nothing to buy.
-
 Doctor Visit Life records what you note. It isn't a diagnosis and it doesn't give medical advice. In an emergency, call your local emergency number.
