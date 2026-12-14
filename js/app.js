@@ -290,13 +290,13 @@
       "<ol>" +
       '<li><span class="i" aria-hidden="true">📋</span><span><b>Log it when it happens</b>Symptoms, mood, medicines and questions, a few seconds each.</span></li>' +
       '<li><span class="i" aria-hidden="true">🩺</span><span><b>One page for the visit</b>Answer a few short questions and the app writes them up in your words. Show it on your phone or print it. Your questions are right there, so none get forgotten.</span></li>' +
-      '<li><span class="i" aria-hidden="true">🆘</span><span><b>An ICE card</b>Allergies, medicines and who to call, on your lock screen if you want.</span></li>' +
+      '<li><span class="i" aria-hidden="true">🆘</span><span><b>An emergency (ICE) card</b>Allergies, medicines and who to call, on your lock screen if you want.</span></li>' +
       "</ol>" +
       '<p class="small soft">Everything stays on this phone. No account, no ads, no tracking, and it works without the internet.</p>' +
       "<h2>Text size</h2>" + choiceChips("Text size", SIZES, s.textSize || "normal") +
       '<p class="faint">You can change this, and light or dark, any time under More.</p>' +
       '<div class="row stack" style="margin-top:18px"><button class="btn primary big" data-welcome="log">Start my log</button>' +
-      '<button class="btn big" data-welcome="ice">Fill in my ICE card first</button></div>' +
+      '<button class="btn big" data-welcome="ice">Fill in my emergency card first</button></div>' +
       "</div>";
     return h;
   }
@@ -408,7 +408,7 @@
     h += '<h2><span class="step" aria-hidden="true">1</span>About the visit</h2>';
     h += '<div class="card">' +
       '<label for="v-date" style="margin-top:0">Visit date</label><input type="date" id="v-date" data-visit="date" value="' + e(v.date) + '" />' +
-      '<label for="v-doctor">Who you\'re seeing</label><input type="text" id="v-doctor" data-visit="doctor" maxlength="120" value="' + e(v.doctor) + '" placeholder="For example, Dr. Lee, or the skin clinic" />' +
+      '<label for="v-doctor">Who you\'re seeing</label><input type="text" id="v-doctor" data-visit="doctor" maxlength="120" value="' + e(v.doctor) + '" placeholder="Like Dr. Lee" />' +
       '<label>What the report covers</label><div class="chips" role="group" aria-label="What the report covers">' + RANGES.filter(function (r) { return r.id !== "since" || last; }).map(function (r) {
         var on = v.range === r.id;
         return '<button class="chip' + (on ? " on" : "") + '" data-range="' + r.id + '" aria-pressed="' + on + '">' + e(r.label) + "</button>";
@@ -566,7 +566,7 @@
       h += '<p class="faint">' + (isAndroid() ? "Setting it changes only the lock screen, not your home screen. To undo it, pick another lock screen picture in your phone's settings." : "Save the picture, then set it as your lock screen in your phone's settings.") + "</p>";
     }
     h += '<div class="card small"><p style="margin-top:0"><b>Your phone has an emergency info screen too.</b> On most Android phones it\'s under Settings, then Safety and emergency. Rescuers can open it from the lock screen without unlocking. ' +
-      '<a href="https://www.youtube.com/results?search_query=set+up+emergency+information+android+phone" target="_blank" rel="noopener noreferrer">Videos on how to set it up</a></p></div>';
+      '<a class="tall" href="https://www.youtube.com/results?search_query=set+up+emergency+information+android+phone" target="_blank" rel="noopener noreferrer">Videos on how to set it up</a></p></div>';
     return h;
   }
   function lockSize() {
@@ -645,7 +645,7 @@
       '<div class="row"><button class="btn" data-act="export">Save a backup</button><button class="btn ghost" data-act="import">Restore from a backup</button></div>' +
       '<input type="file" id="f-import" accept="application/json,.json" style="display:none" />' + flashHtml("backup") + "</div>";
 
-    h += '<h2>Learn</h2><div class="card"><ul class="plain">' + LEARN.map(function (l) {
+    h += '<h2>Learn</h2><div class="card"><ul class="plain links">' + LEARN.map(function (l) {
       return '<li><a href="https://www.youtube.com/results?search_query=' + encodeURIComponent(l.q).replace(/%20/g, "+") + '" target="_blank" rel="noopener noreferrer">' + e(l.label) + "</a></li>";
     }).join("") + '</ul><p class="faint">These open YouTube search results in your browser.</p></div>';
 
@@ -662,7 +662,7 @@
       "<p>After Delete everything, a copy stays on this phone only for 30 days so it can be brought back from More. You can clear it there.</p>" +
       "<p>Delete protection: an optional PIN before anything is deleted, and Recently deleted keeps what you delete for 30 days, on this phone only.</p>" +
       "<p>This app records what you note. It isn't a diagnosis and it doesn't give medical advice. In an emergency, call your local emergency number.</p>" +
-      '<p><a href="https://github.com/victis-systems/victis-doctor-visit-life" target="_blank" rel="noopener noreferrer">Source code</a> (Apache-2.0)</p></div>';
+      '<p><a class="tall" href="https://github.com/victis-systems/victis-doctor-visit-life" target="_blank" rel="noopener noreferrer">Source code</a> (Apache-2.0)</p></div>';
 
     if (!isDevTab()) h += '<div style="margin-top:18px"><button class="btn danger" data-act="wipe">Delete everything in this app</button></div>';
     return h;
@@ -812,7 +812,7 @@
   function checked(id) { var el = document.getElementById(id); return !!(el && el.checked); }
   function atValue() { var v = val("s-at"); var d = v ? new Date(v) : new Date(); return isNaN(d.getTime()) ? new Date() : d; }
 
-  function openSheet(sheet) { ui.sheet = sheet; ui.flash = null; render(); var f = document.querySelector(".sheet input[type=text], .sheet textarea"); if (f && !sheet.entry && sheet.kind !== "med") f.focus(); }
+  function openSheet(sheet) { hideToast(); ui.sheet = sheet; ui.flash = null; render(); var f = document.querySelector(".sheet input[type=text], .sheet textarea"); if (f && !sheet.entry && sheet.kind !== "med") f.focus(); }
   function closeSheet() { ui.sheet = null; render(); }
 
   function saveSheet() {
@@ -1038,6 +1038,7 @@
 
   // ---- Events -----------------------------------------------------------------------------------------------
   document.addEventListener("click", function (ev) {
+    if (ev.target.closest("#toast") && !ev.target.closest("button")) { hideToast(); return; }
     var t = ev.target.closest("[data-act],[data-add],[data-edit],[data-tab],[data-range],[data-sev],[data-mood],[data-pickname],[data-took],[data-missed],[data-stopmed],[data-asked],[data-welcome],[data-look],[data-help],[data-filter],[data-zoom],[data-pastvisit],[data-prefill],[data-undo]");
     if (!t) return;
     var act = t.getAttribute("data-act");
@@ -1063,6 +1064,7 @@
     if (t.hasAttribute("data-filter")) { ui.logFilter = t.getAttribute("data-filter"); render(); return; }
     if (t.hasAttribute("data-zoom")) { ui.showZoom = Math.max(0.8, Math.min(1.8, Math.round((ui.showZoom + 0.2 * +t.getAttribute("data-zoom")) * 10) / 10)); render(); return; }
     if (t.hasAttribute("data-tab")) {
+      hideToast();
       ui.tab = t.getAttribute("data-tab"); ui.flash = null; ui.sheet = null; render(); window.scrollTo(0, 0);
       var tt = document.getElementById("tab-title"); if (tt) tt.focus({ preventScroll: true });
       return;
